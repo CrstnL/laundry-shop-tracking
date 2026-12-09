@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Toaster } from "@/components/common/toaster";
 import { Bell, LogOut } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Badge } from "@/components/ui/badge";
@@ -65,6 +66,7 @@ export async function DashboardShell({ profile, children }: { profile: Profile; 
           </div>
         </header>
         <main className="mx-auto w-full max-w-7xl min-w-0 px-4 py-6 sm:px-6 lg:py-8">{children}</main>
+        <Toaster />
       </div>
     </div>
   );

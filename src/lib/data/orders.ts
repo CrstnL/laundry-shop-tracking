@@ -207,3 +207,31 @@ export type OrderDetail = NonNullable<Awaited<ReturnType<typeof getOrderDetail>>
 export function filterParams(f: OrderFilters): Record<string, string | undefined> {
   return { q: f.q, customer: f.customer, service: f.service, status: f.status, payment: f.payment, staff: f.staff, from: f.from, to: f.to };
 }
+
+/** Staff/admin extras for an order: assignments, quality checks and intake corrections. RLS limits who sees them. */
+export async function getOrderWorkData(orderId: string) {
+  const supabase = await createClient();
+  const [assignments, checks, revisions] = await Promise.all([
+    supabase
+      .from("order_assignments")
+      .select("*, staff:profiles!order_assignments_staff_id_fkey(id, full_name)")
+      .eq("order_id", orderId)
+      .order("assigned_at", { ascending: false }),
+    supabase
+      .from("quality_checks")
+      .select("*, checker:profiles!quality_checks_checked_by_fkey(full_name)")
+      .eq("order_id", orderId)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("laundry_intake_revisions")
+      .select("*, editor:profiles!laundry_intake_revisions_changed_by_fkey(full_name)")
+      .eq("order_id", orderId)
+      .order("changed_at", { ascending: false }),
+  ]);
+  return { assignments: assignments.data ?? [], checks: checks.data ?? [], revisions: revisions.data ?? [] };
+}
+
+/** The stage an on-hold order was paused in (it must resume there). */
+export function pausedFrom(logs: { to_status: string; from_status: string | null }[]) {
+  return [...logs].reverse().find((l) => l.to_status === "on_hold")?.from_status ?? null;
+}

@@ -32,7 +32,10 @@ export function Pagination({
   const to = Math.min(page * pageSize, total);
 
   return (
-    <nav aria-label="Pagination" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+    <nav
+      aria-label="Pagination"
+      className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm"
+    >
       <p className="text-muted-foreground">
         Showing {from}–{to} of {total}
       </p>

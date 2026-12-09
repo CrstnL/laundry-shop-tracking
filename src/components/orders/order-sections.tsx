@@ -57,7 +57,7 @@ export function Section({
         </CardTitle>
         {actions}
       </CardHeader>
-      <CardContent>{children}</CardContent>
+      <CardContent className="min-w-0">{children}</CardContent>
     </Card>
   );
 }

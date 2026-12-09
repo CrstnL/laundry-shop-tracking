@@ -4,8 +4,12 @@ import { useActionState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ActionResult } from "@/types";
+import { toast } from "@/components/common/toaster";
 
-type Action = (prev: ActionResult | null, formData: FormData) => Promise<ActionResult>;
+type Action = (
+  prev: ActionResult | null,
+  formData: FormData,
+) => Promise<ActionResult>;
 
 /**
  * A one-button form for small, safe actions (mark as read, verify, activate).
@@ -28,13 +32,30 @@ export function InlineAction({
   className?: string;
   title?: string;
 }) {
-  const [state, formAction, pending] = useActionState(action, null);
+  const [state, formAction, pending] = useActionState(
+    async (prev: ActionResult | null, fd: FormData) => {
+      const r = await action(prev, fd);
+      if (r.ok) toast(r.message);
+      return r;
+    },
+    null,
+  );
   return (
-    <form action={formAction} className="inline-flex flex-col items-start gap-1">
+    <form
+      action={formAction}
+      className="inline-flex flex-col items-start gap-1"
+    >
       {Object.entries(hidden).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
-      <Button type="submit" variant={variant} size={size} disabled={pending} className={className} title={title}>
+      <Button
+        type="submit"
+        variant={variant}
+        size={size}
+        disabled={pending}
+        className={className}
+        title={title}
+      >
         {pending && <LoaderCircle className="animate-spin" aria-hidden />}
         {children}
       </Button>

@@ -5,7 +5,11 @@ import { Button } from "@/components/ui/button";
 
 export function PrintButton({ label = "Print" }: { label?: string }) {
   return (
-    <Button type="button" onClick={() => window.print()} className="print:hidden">
+    <Button
+      type="button"
+      onClick={() => window.print()}
+      className="print:hidden"
+    >
       <Printer aria-hidden /> {label}
     </Button>
   );

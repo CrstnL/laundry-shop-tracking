@@ -19,7 +19,7 @@ export function OrdersTable({
 }) {
   return (
     <>
-      <div className="hidden overflow-x-auto rounded-2xl bg-white shadow-sm md:block">
+      <div className="relative hidden overflow-x-auto rounded-2xl bg-white shadow-sm md:block">
         <table className="w-full text-sm">
           <thead className="border-b bg-brand-ice/40 text-left text-xs tracking-wide text-muted-foreground uppercase">
             <tr>
