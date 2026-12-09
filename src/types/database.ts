@@ -1,5 +1,5 @@
-// AUTO-GENERATED from the live Supabase schema (Supabase "Generate TypeScript types").
-// Do not edit by hand. Regenerate after changing supabase/schema.sql:
+// AUTO-GENERATED from the database schema (supabase/schema.sql + supabase/schema_part2.sql).
+// Do not edit by hand. Regenerate after changing the schema:
 //   npx supabase gen types typescript --project-id <project-ref> > src/types/database.ts
 
 export type Json =
@@ -14,13 +14,66 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "17.1"
+    PostgrestVersion: "12"
   }
   public: {
     Tables: {
+      laundry_intake_revisions: {
+        Row: {
+          action: string
+          changed_at: string
+          changed_by: string | null
+          id: number
+          intake_id: string
+          order_id: string
+          previous_values: Json
+        }
+        Insert: {
+          action: string
+          changed_at?: string
+          changed_by?: string | null
+          id?: number
+          intake_id: string
+          order_id: string
+          previous_values: Json
+        }
+        Update: {
+          action?: string
+          changed_at?: string
+          changed_by?: string | null
+          id?: number
+          intake_id?: string
+          order_id?: string
+          previous_values?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "laundry_intake_revisions_changed_by_fkey"
+            columns: ["changed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "laundry_intake_revisions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_financials"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "laundry_intake_revisions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       laundry_intakes: {
         Row: {
           bag_label: string
+          damage_notes: string | null
           id: string
           inspection_notes: string | null
           item_count: number
@@ -31,6 +84,7 @@ export type Database = {
         }
         Insert: {
           bag_label: string
+          damage_notes?: string | null
           id?: string
           inspection_notes?: string | null
           item_count?: number
@@ -41,6 +95,7 @@ export type Database = {
         }
         Update: {
           bag_label?: string
+          damage_notes?: string | null
           id?: string
           inspection_notes?: string | null
           item_count?: number
@@ -82,6 +137,7 @@ export type Database = {
           order_id: string | null
           recipient_id: string
           title: string
+          type: string
         }
         Insert: {
           created_at?: string
@@ -91,6 +147,7 @@ export type Database = {
           order_id?: string | null
           recipient_id: string
           title: string
+          type?: string
         }
         Update: {
           created_at?: string
@@ -100,6 +157,7 @@ export type Database = {
           order_id?: string | null
           recipient_id?: string
           title?: string
+          type?: string
         }
         Relationships: [
           {
@@ -211,6 +269,55 @@ export type Database = {
           },
         ]
       }
+      order_processing_updates: {
+        Row: {
+          created_at: string
+          id: number
+          notes: string | null
+          order_id: string
+          recorded_by: string | null
+          stage: string
+        }
+        Insert: {
+          created_at?: string
+          id?: number
+          notes?: string | null
+          order_id: string
+          recorded_by?: string | null
+          stage: string
+        }
+        Update: {
+          created_at?: string
+          id?: number
+          notes?: string | null
+          order_id?: string
+          recorded_by?: string | null
+          stage?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_processing_updates_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_financials"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_processing_updates_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_processing_updates_recorded_by_fkey"
+            columns: ["recorded_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       order_services: {
         Row: {
           applied_minimum_charge: number
@@ -232,7 +339,7 @@ export type Database = {
           created_at?: string
           estimated_quantity?: number | null
           id?: string
-          line_total?: never
+          line_total?: number | null
           notes?: string | null
           order_id: string
           pricing_unit: string
@@ -245,7 +352,7 @@ export type Database = {
           created_at?: string
           estimated_quantity?: number | null
           id?: string
-          line_total?: never
+          line_total?: number | null
           notes?: string | null
           order_id?: string
           pricing_unit?: string
@@ -289,7 +396,7 @@ export type Database = {
           changed_by?: string | null
           created_at?: string
           from_status?: string | null
-          id?: never
+          id?: number
           order_id: string
           remarks?: string | null
           to_status: string
@@ -298,7 +405,7 @@ export type Database = {
           changed_by?: string | null
           created_at?: string
           from_status?: string | null
-          id?: never
+          id?: number
           order_id?: string
           remarks?: string | null
           to_status?: string
@@ -331,15 +438,22 @@ export type Database = {
         Row: {
           cancel_reason: string | null
           client_request_id: string
+          collection_method: string
           created_at: string
           created_by: string | null
           customer_id: string
           delivery_address: string | null
+          delivery_fee: number
           discount_amount: number
+          estimated_bags: number | null
           estimated_completion: string | null
+          fragrance_preference: string | null
+          handling_notes: string | null
           hold_reason: string | null
           id: string
           preferred_schedule: string | null
+          recipient_name: string | null
+          recipient_phone: string | null
           reference_no: string
           release_method: string
           released_at: string | null
@@ -350,15 +464,22 @@ export type Database = {
         Insert: {
           cancel_reason?: string | null
           client_request_id?: string
+          collection_method?: string
           created_at?: string
           created_by?: string | null
           customer_id: string
           delivery_address?: string | null
+          delivery_fee?: number
           discount_amount?: number
+          estimated_bags?: number | null
           estimated_completion?: string | null
+          fragrance_preference?: string | null
+          handling_notes?: string | null
           hold_reason?: string | null
           id?: string
           preferred_schedule?: string | null
+          recipient_name?: string | null
+          recipient_phone?: string | null
           reference_no: string
           release_method?: string
           released_at?: string | null
@@ -369,15 +490,22 @@ export type Database = {
         Update: {
           cancel_reason?: string | null
           client_request_id?: string
+          collection_method?: string
           created_at?: string
           created_by?: string | null
           customer_id?: string
           delivery_address?: string | null
+          delivery_fee?: number
           discount_amount?: number
+          estimated_bags?: number | null
           estimated_completion?: string | null
+          fragrance_preference?: string | null
+          handling_notes?: string | null
           hold_reason?: string | null
           id?: string
           preferred_schedule?: string | null
+          recipient_name?: string | null
+          recipient_phone?: string | null
           reference_no?: string
           release_method?: string
           released_at?: string | null
@@ -513,13 +641,89 @@ export type Database = {
           role?: string
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "profiles_id_fkey"
+            columns: ["id"]
+            isOneToOne: true
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quality_checks: {
+        Row: {
+          checked_by: string | null
+          created_at: string
+          id: string
+          is_clean: boolean
+          is_dry: boolean
+          is_folded: boolean
+          is_packaged: boolean
+          issues: string | null
+          items_checked: boolean
+          label_attached: boolean
+          order_id: string
+          passed: boolean | null
+        }
+        Insert: {
+          checked_by?: string | null
+          created_at?: string
+          id?: string
+          is_clean: boolean
+          is_dry: boolean
+          is_folded: boolean
+          is_packaged: boolean
+          issues?: string | null
+          items_checked: boolean
+          label_attached: boolean
+          order_id: string
+          passed?: boolean | null
+        }
+        Update: {
+          checked_by?: string | null
+          created_at?: string
+          id?: string
+          is_clean?: boolean
+          is_dry?: boolean
+          is_folded?: boolean
+          is_packaged?: boolean
+          issues?: string | null
+          items_checked?: boolean
+          label_attached?: boolean
+          order_id?: string
+          passed?: boolean | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quality_checks_checked_by_fkey"
+            columns: ["checked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quality_checks_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_financials"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "quality_checks_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       services: {
         Row: {
           category: string
           created_at: string
           description: string | null
+          icon: string
           id: string
           is_active: boolean
           minimum_charge: number
@@ -533,6 +737,7 @@ export type Database = {
           category?: string
           created_at?: string
           description?: string | null
+          icon?: string
           id?: string
           is_active?: boolean
           minimum_charge?: number
@@ -546,6 +751,7 @@ export type Database = {
           category?: string
           created_at?: string
           description?: string | null
+          icon?: string
           id?: string
           is_active?: boolean
           minimum_charge?: number
@@ -553,6 +759,78 @@ export type Database = {
           pricing_unit?: string
           rate?: number | null
           turnaround_hours?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      shop_settings: {
+        Row: {
+          about_text: string | null
+          address: string | null
+          booking_days_ahead: number
+          contact_email: string | null
+          contact_is_sample: boolean
+          contact_phone: string | null
+          delivery_enabled: boolean
+          delivery_fee: number
+          facebook_url: string | null
+          id: boolean
+          instagram_url: string | null
+          logo_url: string | null
+          max_orders_per_slot: number
+          min_lead_hours: number
+          notify_payment_updates: boolean
+          notify_processing_updates: boolean
+          pickup_enabled: boolean
+          shop_name: string
+          slot_minutes: number
+          tagline: string | null
+          updated_at: string
+        }
+        Insert: {
+          about_text?: string | null
+          address?: string | null
+          booking_days_ahead?: number
+          contact_email?: string | null
+          contact_is_sample?: boolean
+          contact_phone?: string | null
+          delivery_enabled?: boolean
+          delivery_fee?: number
+          facebook_url?: string | null
+          id?: boolean
+          instagram_url?: string | null
+          logo_url?: string | null
+          max_orders_per_slot?: number
+          min_lead_hours?: number
+          notify_payment_updates?: boolean
+          notify_processing_updates?: boolean
+          pickup_enabled?: boolean
+          shop_name?: string
+          slot_minutes?: number
+          tagline?: string | null
+          updated_at?: string
+        }
+        Update: {
+          about_text?: string | null
+          address?: string | null
+          booking_days_ahead?: number
+          contact_email?: string | null
+          contact_is_sample?: boolean
+          contact_phone?: string | null
+          delivery_enabled?: boolean
+          delivery_fee?: number
+          facebook_url?: string | null
+          id?: boolean
+          instagram_url?: string | null
+          logo_url?: string | null
+          max_orders_per_slot?: number
+          min_lead_hours?: number
+          notify_payment_updates?: boolean
+          notify_processing_updates?: boolean
+          pickup_enabled?: boolean
+          shop_name?: string
+          slot_minutes?: number
+          tagline?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -577,6 +855,7 @@ export type Database = {
           balance: number | null
           created_at: string | null
           customer_id: string | null
+          delivery_fee: number | null
           discount_amount: number | null
           has_unpriced_items: boolean | null
           net_paid: number | null
@@ -587,21 +866,48 @@ export type Database = {
           subtotal: number | null
           total_due: number | null
         }
-        Relationships: [
-          {
-            foreignKeyName: "orders_customer_id_fkey"
-            columns: ["customer_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
     }
     Functions: {
+      complete_quality_check: {
+        Args: {
+          p_order_id: string
+          p_is_clean: boolean
+          p_is_dry: boolean
+          p_is_folded: boolean
+          p_items_checked: boolean
+          p_is_packaged: boolean
+          p_label_attached: boolean
+          p_issues?: string
+          p_reprocess?: boolean
+        }
+        Returns: Database["public"]["Tables"]["quality_checks"]["Row"]
+      }
       get_admin_dashboard_summary: {
-        Args: { p_from?: string; p_to?: string }
+        Args: {
+          p_from?: string
+          p_to?: string
+        }
         Returns: Json
+      }
+      get_admin_report: {
+        Args: {
+          p_from: string
+          p_to: string
+        }
+        Returns: Json
+      }
+      get_schedule_slots: {
+        Args: {
+          p_date: string
+        }
+        Returns: {
+          slot_start: string
+          booked: number
+          capacity: number
+          is_available: boolean
+        }[]
       }
       get_staff_dashboard_summary: {
         Args: Record<PropertyKey, never>
@@ -610,21 +916,27 @@ export type Database = {
       place_order: {
         Args: {
           p_client_request_id: string
-          p_customer_id?: string
-          p_delivery_address?: string
           p_items: Json
-          p_preferred_schedule?: string
           p_release_method?: string
+          p_delivery_address?: string
+          p_preferred_schedule?: string
           p_special_instructions?: string
+          p_customer_id?: string
+          p_collection_method?: string
+          p_fragrance_preference?: string
+          p_handling_notes?: string
+          p_estimated_bags?: number
+          p_recipient_name?: string
+          p_recipient_phone?: string
         }
         Returns: Database["public"]["Tables"]["orders"]["Row"]
       }
       update_order_status: {
         Args: {
-          p_new_status: string
           p_order_id: string
-          p_reason?: string
+          p_new_status: string
           p_remarks?: string
+          p_reason?: string
         }
         Returns: Database["public"]["Tables"]["orders"]["Row"]
       }
