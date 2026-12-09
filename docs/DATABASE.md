@@ -312,3 +312,55 @@ have a policy for `anon` (public visitors).
 Editor. It signs in as each test user inside a transaction (the same way
 Supabase sets `request.jwt.claims` for API calls), tries allowed and forbidden
 actions, prints PASS/FAIL for 90 checks, and rolls everything back.
+
+---
+
+## 6. Part 2 additions (`supabase/schema_part2.sql`)
+
+Part 2 keeps every Part 1 table and adds what the user modules need. All new
+tables are in 3NF and have RLS enabled.
+
+### 6.1 New tables
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `shop_settings` | `id boolean PK CHECK (id)` | Exactly one row. Shop name, tagline, about, contact phone and email, address, social links, logo URL, `contact_is_sample`, `pickup_enabled`, `delivery_enabled`, `delivery_fee`, `min_lead_hours`, `booking_days_ahead`, `slot_minutes` (30/60/90/120), `max_orders_per_slot`, notification switches. Everyone can read; only admins update. |
+| `order_processing_updates` | `id`, `order_id → orders`, `stage`, `notes`, `recorded_by → profiles`, `created_at` | One row per completed step (washing, drying, folding, ironing, special_treatment, packaging). Allowed only while the order is in `processing`; the trigger stamps the staff member and time. Append-only. |
+| `quality_checks` | `id`, `order_id → orders`, six booleans, generated `passed`, `issues`, `checked_by` | `passed` is computed by PostgreSQL. A failed check must describe the issue (CHECK constraint). Allowed only in `quality_check`. |
+| `laundry_intake_revisions` | `id`, `intake_id`, `order_id → orders`, `action`, `previous_values jsonb`, `changed_by`, `changed_at` | Written only by a trigger before a bag record is corrected or deleted, so the original is never lost. `intake_id` has no FK on purpose so history survives deletion. |
+
+### 6.2 Columns added to Part 1 tables
+
+| Table | Columns |
+|---|---|
+| `orders` | `collection_method` (drop_off / pickup), `delivery_fee`, `fragrance_preference`, `handling_notes`, `estimated_bags`, `recipient_name`, `recipient_phone`. The address rule now covers pickup as well as delivery (`orders_address_needed`). |
+| `laundry_intakes` | `damage_notes` |
+| `payments` | CHECK: a refund must have a reason |
+| `notifications` | `type` (order, status, processing, payment, assignment, general) |
+| `services` | `icon` (one of 12 names shown on service cards) |
+
+### 6.3 Functions and triggers
+
+| Object | Purpose |
+|---|---|
+| `private.validate_schedule()` | Checks lead time, days ahead, open day, opening hours, slot alignment and slot capacity for customer bookings. |
+| `orders_before_insert_rules` | Pickup/delivery must be enabled; the fee always comes from settings, never from the browser; validates the customer's schedule. |
+| `orders_before_update_rules` | Limits what staff can change; sets the estimated completion on acceptance (slowest service turnaround); blocks `quality_check → ready_for_pickup` without a passing checklist. |
+| `orders_after_write` (replaced) | Status history plus typed notifications; payment reminder when the order is ready with a balance. |
+| `payments_after_write` | Notifies the customer when a payment is verified, refunded or rejected. |
+| `processing_updates_*`, `quality_checks_before_insert`, `laundry_intakes_keep_history` | Enforce the stage rules, stamp the user, notify, keep history. |
+| `place_order()` (re-created) | Adds collection method and preferences; still idempotent via `client_request_id`. |
+| `complete_quality_check()` | Records the checklist and moves the order to ready, back to processing, or leaves it in QC, in one transaction. |
+| `get_schedule_slots(date)` | Slots for one day with booked count and availability; shows counts only, never who booked. |
+| `order_financials` view (re-created) | `total_due = subtotal + delivery_fee − discount`. |
+| `get_admin_dashboard_summary()` | Adds total and completed orders, total revenue and staff workload. |
+| `get_admin_report(from, to)` | Totals, daily series, status distribution, services, staff productivity, cancelled and outstanding orders. Admin only; at most one year. |
+
+### 6.4 RLS for the new tables
+
+| Table | Read | Write |
+|---|---|---|
+| `shop_settings` | everyone (public website) | admin update only; no insert or delete |
+| `order_processing_updates` | anyone who can see the order (customer sees progress) | assigned staff or admin insert; no update or delete |
+| `quality_checks` | assigned staff or admin | assigned staff or admin insert; no update or delete |
+| `laundry_intake_revisions` | assigned staff or admin | trigger only |

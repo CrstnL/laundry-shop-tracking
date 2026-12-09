@@ -36,7 +36,7 @@ type Work = Awaited<ReturnType<typeof getOrderWorkData>>;
 
 const LINES_EDITABLE: OrderStatus[] = ["submitted", "accepted", "received", "inspected"];
 const INTAKE_EDITABLE: OrderStatus[] = ["accepted", "received", "inspected", "processing", "on_hold"];
-const PROCESSING: OrderStatus[] = ["inspected", "processing"];
+const PROCESSING: OrderStatus[] = ["processing"];
 
 /**
  * The working view of one order for staff and admins. Every button calls a
@@ -245,7 +245,7 @@ export function OrderWorkspace({
               <ProcessingStepForm orderId={order.id} done={doneStages} />
             ) : (
               detail.updates.length === 0 && (
-                <p className="text-muted-foreground text-sm">Steps can be recorded once the order is inspected or in processing.</p>
+                <p className="text-muted-foreground text-sm">Steps can be recorded while the order is in processing.</p>
               )
             )}
           </Section>
