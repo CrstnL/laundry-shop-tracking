@@ -59,12 +59,12 @@ export function TrendChart({
           {kind === "bar" ? (
             <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barCategoryGap={4}>
               {axes}
-              <Bar dataKey="value" fill={color} radius={[4, 4, 0, 0]} maxBarSize={28} />
+              <Bar dataKey="value" fill={color} radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
             </BarChart>
           ) : (
             <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               {axes}
-              <Line dataKey="value" stroke={color} strokeWidth={2} dot={false} activeDot={{ r: 4 }} type="monotone" />
+              <Line dataKey="value" stroke={color} strokeWidth={2} dot={false} activeDot={{ r: 4 }} type="monotone" isAnimationActive={false} />
             </LineChart>
           )}
         </ResponsiveContainer>
