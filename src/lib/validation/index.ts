@@ -1,6 +1,7 @@
 export * from "./auth";
 export * from "./profile";
 export * from "./order";
+export * from "./admin";
 
 import { z, type ZodError } from "zod";
 

@@ -6,6 +6,7 @@ import { getCurrentProfile } from "@/lib/auth";
 import { ROLE_LABELS } from "@/lib/roles";
 import { formatDateTime } from "@/lib/utils";
 import { ProfileForm } from "./profile-form";
+import { PasswordForm } from "./password-form";
 
 export const metadata: Metadata = { title: "My profile" };
 
@@ -14,7 +15,7 @@ export default async function AccountPage() {
 
   return (
     <>
-      <PageHeader title="My profile" description="Update your contact details." />
+      <PageHeader title="My profile" description="Update your contact details, address and password." />
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <Card className="rounded-2xl border-0 shadow-sm">
           <CardHeader>
@@ -40,6 +41,15 @@ export default async function AccountPage() {
             <p>
               <span className="text-muted-foreground">Member since:</span> {formatDateTime(profile.created_at)}
             </p>
+          </CardContent>
+        </Card>
+        <Card className="rounded-2xl border-0 shadow-sm lg:col-start-1">
+          <CardHeader>
+            <CardTitle>Change password</CardTitle>
+            <CardDescription>For your security we ask for your current password first.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <PasswordForm />
           </CardContent>
         </Card>
       </div>

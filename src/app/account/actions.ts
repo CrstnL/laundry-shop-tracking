@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { fieldErrorsFrom, profileUpdateSchema } from "@/lib/validation";
+import { createClient as createPlainClient } from "@supabase/supabase-js";
+import { getSupabaseEnv } from "@/lib/supabase/env";
+import { fieldErrorsFrom, profileUpdateSchema, resetPasswordSchema } from "@/lib/validation";
 import type { ActionResult } from "@/types";
 
 /**
@@ -38,4 +40,43 @@ export async function updateProfile(_prev: ActionResult, formData: FormData): Pr
 
   revalidatePath("/", "layout");
   return { ok: true, message: "Profile saved." };
+}
+
+/**
+ * Change password securely:
+ * 1. Re-check the CURRENT password with a separate, session-less client
+ *    (so a stolen, already-open session alone cannot change it).
+ * 2. Save the new password through the user's own session.
+ */
+export async function changePassword(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const profile = await getCurrentProfile();
+  if (!profile) return { ok: false, message: "Your session has expired. Please sign in again." };
+
+  const parsed = resetPasswordSchema.safeParse({
+    password: formData.get("password"),
+    confirmPassword: formData.get("confirmPassword"),
+  });
+  const current = String(formData.get("currentPassword") ?? "");
+  if (!current) {
+    return { ok: false, message: "Enter your current password.", fieldErrors: { currentPassword: ["Required."] } };
+  }
+  if (!parsed.success) {
+    return { ok: false, message: "Please fix the highlighted fields.", fieldErrors: fieldErrorsFrom(parsed.error) };
+  }
+  if (parsed.data.password === current) {
+    return { ok: false, message: "Choose a password different from the current one.", fieldErrors: { password: ["Use a new password."] } };
+  }
+
+  const { url, key } = getSupabaseEnv();
+  const checker = createPlainClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { error: checkError } = await checker.auth.signInWithPassword({ email: profile.email, password: current });
+  if (checkError) {
+    return { ok: false, message: "Your current password is incorrect.", fieldErrors: { currentPassword: ["Incorrect password."] } };
+  }
+  await checker.auth.signOut();
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
+  if (error) return { ok: false, message: "We could not change your password. Please try again." };
+  return { ok: true, message: "Password changed." };
 }

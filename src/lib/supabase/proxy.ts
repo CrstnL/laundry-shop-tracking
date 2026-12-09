@@ -4,7 +4,7 @@ import type { Database } from "@/types/database";
 import { getSupabaseEnv } from "./env";
 
 /** Pages that require a logged-in user (role is checked again in each layout). */
-const PROTECTED_PREFIXES = ["/customer", "/staff", "/admin", "/account"];
+const PROTECTED_PREFIXES = ["/customer", "/staff", "/admin", "/account", "/notifications", "/print"];
 
 /** Auth pages a logged-in user does not need to see again. */
 const GUEST_ONLY = ["/login", "/register", "/forgot-password"];
