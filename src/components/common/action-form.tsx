@@ -1,6 +1,12 @@
 "use client";
 
-import { createContext, useActionState, useContext, useEffect, useRef } from "react";
+import {
+  createContext,
+  useActionState,
+  useContext,
+  useEffect,
+  useRef,
+} from "react";
 import { FormMessage } from "@/components/forms/form-message";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,7 +15,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { ActionResult } from "@/types";
 
-type Action = (prev: ActionResult | null, formData: FormData) => Promise<ActionResult>;
+type Action = (
+  prev: ActionResult | null,
+  formData: FormData,
+) => Promise<ActionResult>;
 
 const FormStateContext = createContext<ActionResult | null>(null);
 
@@ -46,7 +55,12 @@ export function ActionForm({
 
   return (
     <FormStateContext.Provider value={state}>
-      <form ref={ref} action={formAction} className={cn("space-y-4", className)} noValidate>
+      <form
+        ref={ref}
+        action={formAction}
+        className={cn("space-y-4", className)}
+        noValidate
+      >
         <FormMessage ok={state?.ok} message={state?.message} />
         {children}
       </form>
@@ -67,8 +81,14 @@ type FieldProps = {
   className?: string;
   defaultValue?: string | number | null;
 } & (
-  | ({ as?: "input" } & Omit<React.ComponentProps<"input">, "name" | "defaultValue">)
-  | ({ as: "textarea" } & Omit<React.ComponentProps<"textarea">, "name" | "defaultValue">)
+  | ({ as?: "input" } & Omit<
+      React.ComponentProps<"input">,
+      "name" | "defaultValue"
+    >)
+  | ({ as: "textarea" } & Omit<
+      React.ComponentProps<"textarea">,
+      "name" | "defaultValue"
+    >)
   | ({ as: "select"; options: Option[]; placeholder?: string } & Omit<
       React.ComponentProps<"select">,
       "name" | "defaultValue"
@@ -81,9 +101,16 @@ export function Field(props: FieldProps) {
   const { name, label, hint, className, defaultValue } = props;
   const errors = state?.fieldErrors?.[name];
   // After a failed submit, show what the user typed instead of the old value.
-  const value = state && !state.ok && state.values && name in state.values ? state.values[name] : defaultValue ?? "";
+  const value =
+    state && !state.ok && state.values && name in state.values
+      ? state.values[name]
+      : (defaultValue ?? "");
   const id = `f-${name}`;
-  const describedBy = errors?.length ? `${id}-error` : hint ? `${id}-hint` : undefined;
+  const describedBy = errors?.length
+    ? `${id}-error`
+    : hint
+      ? `${id}-hint`
+      : undefined;
   const common = {
     id,
     name,
@@ -96,16 +123,29 @@ export function Field(props: FieldProps) {
 
   // Everything except our own props is passed through to the HTML control.
   const rest: Record<string, unknown> = { ...props };
-  for (const k of ["as", "name", "label", "hint", "className", "defaultValue", "options"]) delete rest[k];
+  for (const k of [
+    "as",
+    "name",
+    "label",
+    "hint",
+    "className",
+    "defaultValue",
+    "options",
+  ])
+    delete rest[k];
   if (props.as === "select") delete rest.placeholder;
 
   let control: React.ReactNode;
   if (props.as === "textarea") {
-    control = <Textarea key={key} {...common} className="min-h-24 bg-white" {...rest} />;
+    control = (
+      <Textarea key={key} {...common} className="min-h-24 bg-white" {...rest} />
+    );
   } else if (props.as === "select") {
     control = (
       <NativeSelect key={key} {...common} {...rest}>
-        {props.placeholder !== undefined && <option value="">{props.placeholder}</option>}
+        {props.placeholder !== undefined && (
+          <option value="">{props.placeholder}</option>
+        )}
         {props.options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -114,7 +154,9 @@ export function Field(props: FieldProps) {
       </NativeSelect>
     );
   } else {
-    control = <Input key={key} {...common} className="h-11 bg-white" {...rest} />;
+    control = (
+      <Input key={key} {...common} className="h-11 bg-white" {...rest} />
+    );
   }
 
   return (
@@ -147,7 +189,10 @@ export function CheckboxField({
   hint?: string;
 }) {
   const state = useFormResult();
-  const checked = state && !state.ok && state.values ? state.values[name] === "on" : Boolean(defaultChecked);
+  const checked =
+    state && !state.ok && state.values
+      ? state.values[name] === "on"
+      : Boolean(defaultChecked);
   return (
     <label className="flex cursor-pointer items-start gap-3 rounded-xl border bg-white p-3 text-sm has-[:checked]:border-brand-sky has-[:checked]:bg-brand-ice/50">
       <input
@@ -159,7 +204,9 @@ export function CheckboxField({
       />
       <span>
         <span className="font-medium text-brand-navy">{label}</span>
-        {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
+        {hint && (
+          <span className="block text-xs text-muted-foreground">{hint}</span>
+        )}
       </span>
     </label>
   );

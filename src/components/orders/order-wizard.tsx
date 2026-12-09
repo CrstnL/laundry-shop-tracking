@@ -473,7 +473,7 @@ export function OrderWizard({
               <input type="hidden" name="recipientName" value={release === "delivery" ? recipientName : ""} />
               <input type="hidden" name="recipientPhone" value={release === "delivery" ? recipientPhone : ""} />
 
-              <div className="overflow-x-auto rounded-2xl border">
+              <div className="relative overflow-x-auto rounded-2xl border">
                 <table className="w-full text-sm">
                   <thead className="bg-brand-ice/50 text-left text-xs text-muted-foreground uppercase">
                     <tr>

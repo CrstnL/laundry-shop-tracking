@@ -70,3 +70,8 @@ export function formatTurnaround(hours: number) {
   }
   return `${hours} ${hours === 1 ? "hour" : "hours"}`;
 }
+
+/** ISO timestamp `ms` milliseconds from now (server-side request time). */
+export function isoFromNow(ms = 0) {
+  return new Date(Date.now() + ms).toISOString();
+}

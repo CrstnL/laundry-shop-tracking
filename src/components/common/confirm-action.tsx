@@ -18,8 +18,12 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { FormMessage } from "@/components/forms/form-message";
 import type { ActionResult } from "@/types";
+import { toast } from "@/components/common/toaster";
 
-type Action = (prev: ActionResult | null, formData: FormData) => Promise<ActionResult>;
+type Action = (
+  prev: ActionResult | null,
+  formData: FormData,
+) => Promise<ActionResult>;
 
 /**
  * Button → confirmation dialog → Server Action.
@@ -43,15 +47,26 @@ export function ConfirmAction({
   confirmLabel?: string;
   destructive?: boolean;
   hidden?: Record<string, string>;
-  reason?: { name?: string; label: string; required?: boolean; placeholder?: string };
+  reason?: {
+    name?: string;
+    label: string;
+    required?: boolean;
+    placeholder?: string;
+  };
 }) {
   const [open, setOpen] = useState(false);
   // Close the dialog as soon as the server reports success.
-  const [state, formAction] = useActionState(async (prev: ActionResult | null, formData: FormData) => {
-    const result = await action(prev, formData);
-    if (result.ok) setOpen(false);
-    return result;
-  }, null);
+  const [state, formAction] = useActionState(
+    async (prev: ActionResult | null, formData: FormData) => {
+      const result = await action(prev, formData);
+      if (result.ok) {
+        setOpen(false);
+        toast(result.message);
+      }
+      return result;
+    },
+    null,
+  );
 
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
@@ -78,10 +93,14 @@ export function ConfirmAction({
               />
             </div>
           )}
-          {state && !state.ok && <FormMessage ok={false} message={state.message} />}
+          {state && !state.ok && (
+            <FormMessage ok={false} message={state.message} />
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel type="button">Back</AlertDialogCancel>
-            <ConfirmButton destructive={destructive}>{confirmLabel}</ConfirmButton>
+            <ConfirmButton destructive={destructive}>
+              {confirmLabel}
+            </ConfirmButton>
           </AlertDialogFooter>
         </form>
       </AlertDialogContent>
@@ -89,10 +108,20 @@ export function ConfirmAction({
   );
 }
 
-function ConfirmButton({ children, destructive }: { children: React.ReactNode; destructive: boolean }) {
+function ConfirmButton({
+  children,
+  destructive,
+}: {
+  children: React.ReactNode;
+  destructive: boolean;
+}) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" variant={destructive ? "destructive" : "default"} disabled={pending}>
+    <Button
+      type="submit"
+      variant={destructive ? "destructive" : "default"}
+      disabled={pending}
+    >
       {pending && <LoaderCircle className="animate-spin" aria-hidden />}
       {children}
     </Button>

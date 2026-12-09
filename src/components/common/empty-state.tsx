@@ -18,7 +18,11 @@ export function EmptyState({
         <Icon className="size-6" aria-hidden />
       </span>
       <p className="font-semibold text-brand-navy">{title}</p>
-      {description && <p className="mt-1 max-w-sm text-sm text-muted-foreground">{description}</p>}
+      {description && (
+        <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+          {description}
+        </p>
+      )}
       {children && <div className="mt-4">{children}</div>}
     </div>
   );
