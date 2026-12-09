@@ -310,3 +310,39 @@ the `order_financials` view and is completely separate from order status.
   for every request regardless of which website or tool sent it.
 * The service-role key is **never** used in the browser and is not needed for
   Part 1 at all.
+
+---
+
+## 8. Part 2 application architecture
+
+- **Reads** happen in Server Components with the user's own Supabase session
+  (`src/lib/data/*`). Filtering, searching and pagination run in PostgreSQL
+  (`.ilike`, `.in`, `.range`), never on arrays in the browser.
+- **Writes** go through Server Actions (`src/lib/actions/*`). Each action checks
+  the role with `requireRole()`, validates input with Zod, and then calls
+  Supabase with the same session, so RLS and triggers check everything again.
+- **Business rules live in the database** (status transitions, QC gate, schedule
+  rules, fee calculation, notifications), so a forged request cannot skip them.
+- **No service-role key.** Admin-created accounts use a session-less sign-up with
+  the publishable key; the admin's own session then sets the role, which RLS and
+  a trigger allow only for administrators.
+- **Shared order workspace.** Admin and staff use one component
+  (`components/orders/order-workspace.tsx`); buttons are hidden by role for
+  convenience, but the database is the real gate.
+- **Tracking timeline** (`lib/order-timeline.ts`) is built only from
+  `order_status_logs` and `order_processing_updates`. Steps that do not apply
+  (for example delivery for a pickup order) are left out, and no percentages are shown.
+- **Printing** uses plain pages under `/print/*` and the browser's print dialog.
+- **CSV export** is a route handler (`/admin/reports/export`) that returns the
+  report as UTF-8 CSV with formula characters neutralised.
+
+### Order lifecycle with Part 2
+
+```
+submitted → accepted → received → inspected → processing ──(steps: washing, drying, folding …)
+                                                   ↓
+                                            quality_check ──(6-point checklist)──► ready_for_pickup → [out_for_delivery] → released
+                                                   ↑ failed + reprocess
+on_hold is possible from accepted to ready and must resume to the paused stage;
+cancel is possible until processing starts.
+```
