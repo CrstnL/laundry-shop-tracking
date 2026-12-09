@@ -1,0 +1,140 @@
+// Laundry Shop Order and Tracking System — ERD source for https://dbdiagram.io
+// Paste this file into dbdiagram.io, then Export → PNG (2x/3x) for the printed Crow's Foot ERD.
+// Column names match supabase/schema.sql exactly.
+
+Table profiles {
+  id uuid [pk, note: 'FK → auth.users.id (ON DELETE CASCADE)']
+  full_name text [not null]
+  email text [not null, unique]
+  phone text
+  address text
+  role text [not null, default: 'customer', note: 'customer | staff | admin']
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table services {
+  id uuid [pk]
+  name text [not null, unique]
+  description text
+  category text [not null, note: 'main | add_on']
+  pricing_unit text [not null, note: 'per_kg | per_piece | per_load | flat | quotation']
+  rate numeric(10,2) [note: 'NULL only for quotation']
+  minimum_charge numeric(10,2) [not null, default: 0]
+  turnaround_hours int [not null]
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table orders {
+  id uuid [pk]
+  reference_no text [not null, unique]
+  customer_id uuid [not null, ref: > profiles.id]
+  client_request_id uuid [not null]
+  release_method text [not null, note: 'pickup | delivery']
+  delivery_address text
+  preferred_schedule timestamptz
+  special_instructions text
+  status text [not null, default: 'submitted']
+  discount_amount numeric(10,2) [not null, default: 0]
+  cancel_reason text
+  hold_reason text
+  estimated_completion timestamptz
+  created_by uuid [ref: > profiles.id]
+  released_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (customer_id, client_request_id) [unique]
+  }
+}
+
+Table order_services {
+  id uuid [pk]
+  order_id uuid [not null, ref: > orders.id]
+  service_id uuid [not null, ref: > services.id]
+  pricing_unit text [not null, note: 'snapshot']
+  applied_rate numeric(10,2) [note: 'snapshot of services.rate']
+  applied_minimum_charge numeric(10,2) [not null]
+  estimated_quantity numeric(8,2)
+  confirmed_quantity numeric(8,2)
+  line_total numeric(10,2) [note: 'GENERATED ALWAYS AS ... STORED']
+  notes text
+  created_at timestamptz [not null]
+  indexes {
+    (order_id, service_id) [unique]
+  }
+}
+
+Table laundry_intakes {
+  id uuid [pk]
+  order_id uuid [not null, ref: > orders.id]
+  bag_label text [not null]
+  weight_kg numeric(8,2) [not null]
+  item_count int [not null]
+  inspection_notes text
+  received_by uuid [not null, ref: > profiles.id]
+  received_at timestamptz [not null]
+  indexes {
+    (order_id, bag_label) [unique]
+  }
+}
+
+Table order_status_logs {
+  id bigint [pk, increment]
+  order_id uuid [not null, ref: > orders.id]
+  from_status text
+  to_status text [not null]
+  changed_by uuid [ref: > profiles.id]
+  remarks text
+  created_at timestamptz [not null]
+}
+
+Table payments {
+  id uuid [pk]
+  order_id uuid [not null, ref: > orders.id]
+  payment_type text [not null, note: 'payment | refund']
+  amount numeric(10,2) [not null]
+  method text [not null]
+  reference_no text
+  status text [not null, note: 'pending | verified | rejected']
+  notes text
+  recorded_by uuid [ref: > profiles.id]
+  verified_by uuid [ref: > profiles.id]
+  verified_at timestamptz
+  paid_at timestamptz [not null]
+  created_at timestamptz [not null]
+}
+
+Table order_assignments {
+  id uuid [pk]
+  order_id uuid [not null, ref: > orders.id]
+  staff_id uuid [not null, ref: > profiles.id]
+  task text [not null, note: 'intake | processing | quality_check | release']
+  assigned_by uuid [ref: > profiles.id]
+  is_active boolean [not null, default: true]
+  assigned_at timestamptz [not null]
+  indexes {
+    (order_id, staff_id, task) [unique]
+  }
+}
+
+Table notifications {
+  id uuid [pk]
+  recipient_id uuid [not null, ref: > profiles.id]
+  order_id uuid [ref: > orders.id]
+  title text [not null]
+  message text [not null]
+  is_read boolean [not null, default: false]
+  created_at timestamptz [not null]
+}
+
+Table operating_hours {
+  day_of_week smallint [pk, note: '0 = Sunday … 6 = Saturday']
+  opens_at time
+  closes_at time
+  is_closed boolean [not null, default: false]
+  updated_at timestamptz [not null]
+}
