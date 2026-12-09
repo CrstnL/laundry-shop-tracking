@@ -1,26 +1,104 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
+/*
+  Laundry Shop theme — light blue & white, inspired by modern cleaning-service sites.
+  shadcn/ui components read these CSS variables, so changing a value here
+  re-colours every button, card and input in the app.
+
+  Palette
+    #F4FAFD main background     #FFFFFF surface        #E5F2FC light blue
+    #D9F4F7 soft cyan           #5799EC primary blue   #2878D8 strong blue
+    #26A6B5 teal accent         #25364B dark navy      #718096 secondary text
+*/
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --radius: 0.9rem;
+
+  --background: #f4fafd;
+  --foreground: #25364b;
+
+  --card: #ffffff;
+  --card-foreground: #25364b;
+  --popover: #ffffff;
+  --popover-foreground: #25364b;
+
+  --primary: #2878d8;
+  --primary-foreground: #ffffff;
+  --secondary: #e5f2fc;
+  --secondary-foreground: #25364b;
+  --muted: #e5f2fc;
+  --muted-foreground: #718096;
+  --accent: #d9f4f7;
+  --accent-foreground: #25364b;
+  --destructive: #dc2626;
+
+  --border: #d6e6f5;
+  --input: #cfe1f3;
+  --ring: #5799ec;
+
+  /* Brand extras (use as bg-brand-sky, text-brand-teal, …) */
+  --brand-sky: #5799ec;
+  --brand-blue: #2878d8;
+  --brand-teal: #26a6b5;
+  --brand-navy: #25364b;
+  --brand-ice: #e5f2fc;
+  --brand-cyan: #d9f4f7;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-brand-sky: var(--brand-sky);
+  --color-brand-blue: var(--brand-blue);
+  --color-brand-teal: var(--brand-teal);
+  --color-brand-navy: var(--brand-navy);
+  --color-brand-ice: var(--brand-ice);
+  --color-brand-cyan: var(--brand-cyan);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --font-sans: var(--font-jakarta);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply text-brand-navy;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Soft decorative background used on the landing and auth pages */
+.bg-bubbles {
+  background-image:
+    radial-gradient(circle at 12% 18%, rgb(87 153 236 / 0.14) 0, transparent 28%),
+    radial-gradient(circle at 88% 12%, rgb(38 166 181 / 0.12) 0, transparent 24%),
+    radial-gradient(circle at 75% 85%, rgb(87 153 236 / 0.1) 0, transparent 30%),
+    linear-gradient(180deg, #f4fafd 0%, #e5f2fc 100%);
 }
