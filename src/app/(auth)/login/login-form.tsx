@@ -20,6 +20,7 @@ export function LoginForm({ next }: { next?: string }) {
       <FormField
         label="Email"
         name="email"
+        defaultValue={state.values?.email}
         type="email"
         autoComplete="email"
         placeholder="you@example.com"

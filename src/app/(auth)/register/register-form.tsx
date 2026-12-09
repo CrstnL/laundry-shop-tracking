@@ -20,6 +20,7 @@ export function RegisterForm() {
       <FormField
         label="Full name"
         name="fullName"
+        defaultValue={state.values?.fullName}
         autoComplete="name"
         placeholder="Juan Dela Cruz"
         required
@@ -29,6 +30,7 @@ export function RegisterForm() {
         <FormField
           label="Email"
           name="email"
+        defaultValue={state.values?.email}
           type="email"
           autoComplete="email"
           placeholder="you@example.com"
@@ -38,6 +40,7 @@ export function RegisterForm() {
         <FormField
           label="Mobile number"
           name="phone"
+        defaultValue={state.values?.phone}
           type="tel"
           autoComplete="tel"
           placeholder="0917 123 4567"

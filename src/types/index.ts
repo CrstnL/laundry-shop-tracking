@@ -110,4 +110,6 @@ export type ActionResult = {
   ok: boolean;
   message?: string;
   fieldErrors?: Record<string, string[] | undefined>;
+  /** Non-secret values the user typed, sent back so the form is refilled after an error. */
+  values?: Record<string, string>;
 };

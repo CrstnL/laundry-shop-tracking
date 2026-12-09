@@ -19,6 +19,9 @@ export function FormField({ label, name, errors, hint, id, ...inputProps }: Form
     <div className="space-y-1.5">
       <Label htmlFor={inputId}>{label}</Label>
       <Input
+        // React 19 clears a form after a Server Action finishes; changing the key
+        // re-mounts the input so the value echoed back by the action is shown again.
+        key={String(inputProps.defaultValue ?? "")}
         id={inputId}
         name={name}
         aria-invalid={hasError || undefined}
