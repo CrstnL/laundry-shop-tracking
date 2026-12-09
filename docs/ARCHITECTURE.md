@@ -34,28 +34,7 @@ frontend only hides buttons for convenience.
 
 ### Folder structure
 
-```
-supabase/
-  schema.sql            Complete database script (tables → RLS)
-  seed.sql              Sample services and operating hours
-  tests/rls_tests.sql   Automated security and business-rule tests
-src/
-  proxy.ts              Refreshes Supabase session; redirects logged-out users
-  app/
-    (auth)/login, register, forgot-password, reset-password
-    auth/callback, auth/confirm   Email link handlers
-    customer/  staff/  admin/      Role dashboards (server-protected)
-  lib/
-    supabase/client.ts  Browser client (anon key)
-    supabase/server.ts  Server client (reads cookies)
-    supabase/proxy.ts   Session refresh helper used by src/proxy.ts
-    auth.ts             getCurrentUser(), requireRole()
-    roles.ts            Role constants, dashboard paths, permission map
-    validation/         Zod schemas for forms
-  types/
-    database.ts         Types generated from the live Supabase schema
-    index.ts            Shared app types (OrderStatus, PaymentStatus…)
-```
+See the "Project structure" section of the [README](../README.md#project-structure).
 
 ---
 
@@ -306,7 +285,7 @@ the `order_financials` view and is completely separate from order status.
 * RLS is enabled on **all 10 tables**. With RLS on and no matching policy,
   PostgreSQL returns zero rows / rejects the write (deny by default).
 * Helper functions in a separate `private` schema (not exposed by the API):
-  `private.current_role()`, `private.is_admin()`, `private.is_staff()`,
+  `private.current_app_role()`, `private.is_admin()`, `private.is_staff()`,
   `private.is_order_owner(order_id)`, `private.is_assigned_to_order(order_id)`.
   They are `SECURITY DEFINER` with an empty `search_path`, so a policy on
   `profiles` can look up the caller's role **without re-triggering the
