@@ -385,8 +385,13 @@ select tests.check('T73 order is now paid',
   (select payment_status from public.order_financials where order_id = current_setting('test.order1')::uuid) = 'paid');
 select tests.expect_error('T74 verified payments cannot be edited',
   format($$update public.payments set amount = 1 where order_id = %L$$, current_setting('test.order1')));
-select tests.check('T75 admin dashboard returns real totals (revenue today = 274)',
-  (public.get_admin_dashboard_summary() ->> 'revenue_today')::numeric = 274);
+-- Compared with an independent sum so the test also passes on a database that already has data.
+select tests.check('T75 admin dashboard returns real totals (revenue today includes the 274 just paid)',
+  (public.get_admin_dashboard_summary() ->> 'revenue_today')::numeric
+    = (select coalesce(sum(case when payment_type = 'payment' then amount else -amount end), 0)
+       from public.payments
+       where status = 'verified' and (paid_at at time zone 'Asia/Manila')::date = (now() at time zone 'Asia/Manila')::date)
+  and (public.get_admin_dashboard_summary() ->> 'revenue_today')::numeric >= 274);
 reset role;
 
 select tests.login('00000000-0000-0000-0000-0000000000b1');
