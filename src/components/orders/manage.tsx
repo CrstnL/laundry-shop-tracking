@@ -508,7 +508,7 @@ export function ProcessingStepForm({
 
 export function QualityCheckForm({ orderId }: { orderId: string }) {
   return (
-    <ActionForm action={submitQualityCheck} className="space-y-3">
+    <ActionForm action={submitQualityCheck} className="space-y-3" toastOnSuccess>
       <input type="hidden" name="orderId" value={orderId} />
       <div className="grid gap-2 sm:grid-cols-2">
         <CheckboxField name="isClean" label="Clean, no stains left" />
