@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Bell, Package, Sparkles, Wallet } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Bell, Clock, Package, PackageCheck, PlusCircle, WashingMachine } from "lucide-react";
+import { EmptyState } from "@/components/common/empty-state";
 import { FormMessage } from "@/components/forms/form-message";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatCard } from "@/components/layout/stat-card";
+import { OrdersTable } from "@/components/orders/orders-table";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getCurrentProfile } from "@/lib/auth";
+import { listOrders } from "@/lib/data/orders";
 import { createClient } from "@/lib/supabase/server";
-import { formatDateTime, formatPeso } from "@/lib/utils";
-import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS, type OrderStatus, type PaymentStatus } from "@/types";
+import { formatDateTime } from "@/lib/utils";
+import { IN_PROCESS_STATUSES } from "@/types";
 
 export const metadata: Metadata = { title: "My dashboard" };
 
@@ -18,28 +21,24 @@ export default async function CustomerDashboard({
 }: {
   searchParams: Promise<{ message?: string }>;
 }) {
-  const profile = (await getCurrentProfile())!; // layout already guaranteed a customer
+  const profile = (await getCurrentProfile())!; // the layout already guaranteed a customer
   const supabase = await createClient();
   const { message } = await searchParams;
 
-  // RLS returns ONLY this customer's rows — no "where customer_id = ..." needed,
-  // but we add it anyway to make the intent obvious.
-  const [{ data: orders }, { count: unread }] = await Promise.all([
-    supabase
-      .from("order_financials")
-      .select("order_id, reference_no, order_status, payment_status, total_due, balance, created_at")
-      .eq("customer_id", profile.id)
-      .order("created_at", { ascending: false })
-      .limit(5),
+  // RLS returns ONLY this customer's orders and notifications.
+  const [{ data: statuses }, recent, { data: notes }] = await Promise.all([
+    supabase.from("orders").select("status"),
+    listOrders({ page: 1 }),
     supabase
       .from("notifications")
-      .select("id", { count: "exact", head: true })
-      .eq("recipient_id", profile.id)
-      .eq("is_read", false),
+      .select("id, title, message, created_at, order_id")
+      .eq("is_read", false)
+      .order("created_at", { ascending: false })
+      .limit(5),
   ]);
 
-  const active = (orders ?? []).filter((o) => !["released", "cancelled"].includes(o.order_status ?? ""));
-  const balance = (orders ?? []).reduce((sum, o) => sum + Number(o.balance ?? 0), 0);
+  const all = statuses ?? [];
+  const count = (list: string[]) => all.filter((o) => list.includes(o.status)).length;
 
   return (
     <>
@@ -51,46 +50,75 @@ export default async function CustomerDashboard({
       <PageHeader
         title={`Hi, ${profile.full_name.split(" ")[0]}!`}
         description="Here's what's happening with your laundry."
+        actions={
+          <Button asChild size="lg" className="bg-gradient-to-r from-brand-blue to-brand-sky shadow-md shadow-brand-sky/30">
+            <Link href="/customer/orders/new">
+              <PlusCircle aria-hidden /> Place a new order
+            </Link>
+          </Button>
+        }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <StatCard label="Active orders" value={active.length} icon={Package} />
-        <StatCard label="Balance due (recent orders)" value={formatPeso(balance)} icon={Wallet} />
-        <StatCard label="Unread notifications" value={unread ?? 0} icon={Bell} />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Total orders" value={all.length} icon={Package} />
+        <StatCard label="Pending acceptance" value={count(["submitted"])} icon={Clock} />
+        <StatCard label="Being processed" value={count([...IN_PROCESS_STATUSES, "on_hold"])} icon={WashingMachine} />
+        <StatCard label="Ready for pickup" value={count(["ready_for_pickup", "out_for_delivery"])} icon={PackageCheck} />
       </div>
 
-      <Card className="mt-6 rounded-2xl border-0 shadow-sm">
-        <CardHeader>
-          <CardTitle>Recent orders</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {orders && orders.length > 0 ? (
-            <ul className="divide-y">
-              {orders.map((o) => (
-                <li key={o.order_id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                  <div>
-                    <p className="font-semibold text-brand-navy">{o.reference_no}</p>
-                    <p className="text-xs text-muted-foreground">{formatDateTime(o.created_at)}</p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="secondary">{ORDER_STATUS_LABELS[o.order_status as OrderStatus]}</Badge>
-                    <Badge variant="outline">{PAYMENT_STATUS_LABELS[o.payment_status as PaymentStatus]}</Badge>
-                    <span className="text-sm font-semibold">{formatPeso(o.total_due)}</span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="flex flex-col items-center gap-2 py-8 text-center text-muted-foreground">
-              <Sparkles className="size-8 text-brand-sky" aria-hidden />
-              <p>No orders yet. Ordering opens in the next release.</p>
-              <Link href="/#services" className="text-sm font-semibold text-brand-blue hover:underline">
-                See services and prices
+      <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_340px]">
+        <section aria-labelledby="recent-orders" className="min-w-0">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 id="recent-orders" className="text-lg font-bold">
+              Recent orders
+            </h2>
+            {recent.total > 0 && (
+              <Link href="/customer/orders" className="text-sm font-medium text-brand-blue hover:underline">
+                View all
               </Link>
-            </div>
+            )}
+          </div>
+          {recent.rows.length ? (
+            <OrdersTable rows={recent.rows.slice(0, 5)} hrefFor={(id) => `/customer/orders/${id}`} />
+          ) : (
+            <EmptyState
+              icon={Package}
+              title="No orders yet"
+              description="Choose a service and submit your first laundry order."
+            >
+              <Button asChild>
+                <Link href="/customer/orders/new">Place an order</Link>
+              </Button>
+            </EmptyState>
           )}
-        </CardContent>
-      </Card>
+        </section>
+
+        <Card className="h-fit rounded-2xl border-0 shadow-sm">
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle className="flex items-center gap-2">
+              <Bell className="size-5 text-brand-blue" aria-hidden /> New notifications
+            </CardTitle>
+            <Link href="/notifications" className="text-sm font-medium text-brand-blue hover:underline">
+              All
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {notes && notes.length ? (
+              <ul className="space-y-3">
+                {notes.map((n) => (
+                  <li key={n.id} className="rounded-xl bg-brand-ice/50 p-3">
+                    <p className="text-sm font-semibold text-brand-navy">{n.title}</p>
+                    <p className="text-sm text-muted-foreground">{n.message}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{formatDateTime(n.created_at)}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">You&apos;re all caught up.</p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </>
   );
 }
