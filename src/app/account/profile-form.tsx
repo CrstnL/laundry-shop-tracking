@@ -36,7 +36,7 @@ export function ProfileForm({ profile }: { profile: Profile }) {
         name="address"
         defaultValue={profile.address ?? ""}
         autoComplete="street-address"
-        hint="Used for pickup and delivery orders."
+        hint="Used as the default address for pickup and delivery orders."
         errors={state.fieldErrors?.address}
       />
       <SubmitButton pendingText="Saving…">Save changes</SubmitButton>

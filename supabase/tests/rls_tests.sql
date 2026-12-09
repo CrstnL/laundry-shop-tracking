@@ -1,5 +1,5 @@
 -- =============================================================================
---  Automated security (RLS) and business-rule tests — 90 checks
+--  Automated security (RLS) and business-rule tests — 126 checks
 -- =============================================================================
 --  HOW TO RUN
 --    Supabase: paste the whole file into SQL Editor and click Run.
@@ -9,7 +9,7 @@
 --  that contains the test report. An error makes PostgreSQL roll back the
 --  whole script, so the test users, orders and payments disappear.
 --  So the "ERROR: TEST REPORT ..." you see at the end IS the result:
---    "passed=90 failed=0" means every check passed.
+--    "passed=126 failed=0" means every check passed.
 --
 --  HOW IT WORKS
 --    tests.login(user_id) imitates a logged-in website user: it switches to the
