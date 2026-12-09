@@ -3,7 +3,16 @@ import { CircleCheck, ClipboardList, PauseCircle, Scale, ShieldCheck, Shirt, Tim
 import { FormMessage } from "@/components/forms/form-message";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatCard } from "@/components/layout/stat-card";
+import Link from "next/link";
+import { AlarmClock } from "lucide-react";
+import { Section } from "@/components/orders/order-sections";
+import { OrdersTable } from "@/components/orders/orders-table";
+import { OrderStatusBadge } from "@/components/orders/status-badge";
+import { Button } from "@/components/ui/button";
 import { getCurrentProfile } from "@/lib/auth";
+import { listOrders } from "@/lib/data/orders";
+import { formatDateTime, isoFromNow } from "@/lib/utils";
+import { ACTIVE_STATUSES } from "@/types";
 import { createClient } from "@/lib/supabase/server";
 import type { StaffDashboardSummary } from "@/types";
 
@@ -23,7 +32,19 @@ export default async function StaffDashboard({
   const { message } = await searchParams;
 
   // SQL function public.get_staff_dashboard_summary(): counts ONLY orders assigned to this staff member.
-  const { data, error } = await supabase.rpc("get_staff_dashboard_summary");
+  const now = isoFromNow();
+  // RLS returns only orders assigned to this staff member.
+  const [{ data, error }, active, urgent] = await Promise.all([
+    supabase.rpc("get_staff_dashboard_summary"),
+    listOrders({ page: 1, status: "active" }),
+    supabase
+      .from("orders")
+      .select("id, reference_no, status, estimated_completion, customer:profiles!orders_customer_id_fkey(full_name)")
+      .in("status", ACTIVE_STATUSES)
+      .lte("estimated_completion", isoFromNow(24 * 3600 * 1000))
+      .order("estimated_completion")
+      .limit(8),
+  ]);
   const s = (data as unknown as StaffDashboardSummary | null) ?? EMPTY;
 
   return (
@@ -46,6 +67,49 @@ export default async function StaffDashboard({
         <StatCard label="Ready for release" value={s.ready} icon={CircleCheck} />
         <StatCard label="On hold" value={s.on_hold} icon={PauseCircle} />
         <StatCard label="Completed today" value={s.completed_today} icon={Timer} />
+      </div>
+
+      <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <Section title="Urgent or delayed" icon={AlarmClock}>
+          {(urgent.data ?? []).length === 0 ? (
+            <p className="text-muted-foreground text-sm">Nothing due within the next 24 hours.</p>
+          ) : (
+            <ul className="divide-y">
+              {urgent.data!.map((o) => {
+                const late = (o.estimated_completion ?? "") < now;
+                return (
+                  <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                    <div>
+                      <Link href={`/staff/orders/${o.id}`} className="font-mono font-medium hover:underline">
+                        {o.reference_no}
+                      </Link>
+                      <p className={late ? "text-destructive text-xs font-semibold" : "text-muted-foreground text-xs"}>
+                        {late ? "Delayed, was due " : "Due "}
+                        {formatDateTime(o.estimated_completion)}
+                      </p>
+                    </div>
+                    <OrderStatusBadge status={o.status} />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Section>
+        <Section
+          title="My active orders"
+          icon={ClipboardList}
+          actions={
+            <Button asChild size="sm" variant="ghost">
+              <Link href="/staff/orders">All assigned</Link>
+            </Button>
+          }
+        >
+          {active.rows.length ? (
+            <OrdersTable rows={active.rows.slice(0, 6)} hrefFor={(id) => `/staff/orders/${id}`} showCustomer />
+          ) : (
+            <p className="text-muted-foreground text-sm">No orders are assigned to you right now.</p>
+          )}
+        </Section>
       </div>
     </>
   );

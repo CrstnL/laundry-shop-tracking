@@ -8,6 +8,7 @@ import {
   useRef,
 } from "react";
 import { FormMessage } from "@/components/forms/form-message";
+import { toast } from "@/components/common/toaster";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -35,12 +36,15 @@ export function ActionForm({
   className,
   resetOnSuccess = false,
   onSuccess,
+  toastOnSuccess = false,
 }: {
   action: Action;
   children: React.ReactNode;
   className?: string;
   resetOnSuccess?: boolean;
   onSuccess?: () => void;
+  /** Also show the success message as a toast (for forms that disappear after success). */
+  toastOnSuccess?: boolean;
 }) {
   const [state, formAction] = useActionState(action, null);
   const ref = useRef<HTMLFormElement>(null);
@@ -48,6 +52,7 @@ export function ActionForm({
   useEffect(() => {
     if (state?.ok) {
       if (resetOnSuccess) ref.current?.reset();
+      if (toastOnSuccess) toast(state.message);
       onSuccess?.();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once per new result
