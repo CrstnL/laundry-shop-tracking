@@ -77,7 +77,9 @@ export function OrderWorkspace({
         }
       >
         <div className="space-y-3">
-          <StatusControls orderId={order.id} status={status} role={role} resumeTo={pausedFrom(detail.logs) as OrderStatus | null} />
+          <StatusControls orderId={order.id} status={status} role={role} resumeTo={pausedFrom(detail.logs) as OrderStatus | null}
+            releaseMethod={order.release_method}
+          />
           {status === "quality_check" && (
             <p className="text-muted-foreground text-sm">Complete the quality-check checklist below to mark the order ready.</p>
           )}

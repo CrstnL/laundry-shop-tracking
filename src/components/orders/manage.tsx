@@ -64,12 +64,15 @@ export function StatusControls({
   status,
   role,
   resumeTo,
+  releaseMethod,
 }: {
   orderId: string;
   status: OrderStatus;
   role: "staff" | "admin";
   /** For on_hold orders: the stage the order was paused in. */
   resumeTo?: OrderStatus | null;
+  /** "out for delivery" only applies to delivery orders. */
+  releaseMethod?: string;
 }) {
   let next = [...NEXT_STATUSES[status]];
   // Ready is only reached through the quality-check checklist.
@@ -77,6 +80,8 @@ export function StatusControls({
     next = next.filter((s) => s !== "ready_for_pickup");
   if (status === "on_hold") next = resumeTo ? [resumeTo] : [];
   if (status === "on_hold" && role === "admin") next.push("cancelled");
+  if (releaseMethod !== "delivery")
+    next = next.filter((s) => s !== "out_for_delivery");
   if (role === "staff")
     next = next.filter((s) => s !== "cancelled" && s !== "accepted");
   if (next.length === 0) return null;
