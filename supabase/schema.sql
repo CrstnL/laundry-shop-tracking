@@ -857,7 +857,7 @@ begin
   if tg_op = 'INSERT' then
     select * into v_service from public.services s where s.id = new.service_id;
     if not found then
-      raise exception 'Service not found.';
+      raise exception 'Service not found or currently unavailable.';
     end if;
     if not v_service.is_active and not v_trusted then
       raise exception 'The service "%" is currently unavailable.', v_service.name;
@@ -1094,3 +1094,533 @@ $$;
 create trigger order_assignments_after_insert
   after insert on public.order_assignments
   for each row execute function private.order_assignments_after_insert();
+
+
+-- =============================================================================
+-- 4. APPLICATION FUNCTIONS (callable from the website) AND REPORTING VIEWS
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 4.1 place_order — create an order and its service lines in ONE transaction.
+--     SECURITY INVOKER (the default): runs as the logged-in user, so every RLS
+--     policy and trigger above still applies.
+--     Idempotent: calling it twice with the same p_client_request_id returns
+--     the first order instead of creating a duplicate.
+--
+--     p_items example: '[{"service_id":"…","estimated_quantity":5,"notes":"…"}]'
+-- -----------------------------------------------------------------------------
+create or replace function public.place_order(
+  p_client_request_id    uuid,
+  p_items                jsonb,
+  p_release_method       text        default 'pickup',
+  p_delivery_address     text        default null,
+  p_preferred_schedule   timestamptz default null,
+  p_special_instructions text        default null,
+  p_customer_id          uuid        default null      -- staff/admin walk-in orders only
+)
+returns public.orders
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_customer uuid := coalesce(p_customer_id, auth.uid());
+  v_order    public.orders;
+  v_item     jsonb;
+begin
+  if auth.uid() is null then
+    raise exception 'You must be logged in to place an order.' using errcode = '42501';
+  end if;
+  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
+    raise exception 'Select at least one service.';
+  end if;
+
+  -- Duplicate submission? Return the existing order.
+  select * into v_order from public.orders
+  where customer_id = v_customer and client_request_id = p_client_request_id;
+  if found then
+    return v_order;
+  end if;
+
+  insert into public.orders (customer_id, client_request_id, release_method, delivery_address,
+                             preferred_schedule, special_instructions)
+  values (v_customer, p_client_request_id, coalesce(p_release_method, 'pickup'),
+          nullif(trim(p_delivery_address), ''), p_preferred_schedule,
+          nullif(trim(p_special_instructions), ''))
+  returning * into v_order;
+
+  for v_item in select * from jsonb_array_elements(p_items) loop
+    insert into public.order_services (order_id, service_id, pricing_unit, estimated_quantity, notes)
+    values (v_order.id,
+            (v_item ->> 'service_id')::uuid,
+            'per_kg',                              -- placeholder; trigger overwrites with the real unit
+            nullif(v_item ->> 'estimated_quantity', '')::numeric,
+            nullif(trim(v_item ->> 'notes'), ''));
+  end loop;
+
+  if not exists (select 1 from public.order_services os
+                 join public.services s on s.id = os.service_id
+                 where os.order_id = v_order.id and s.category = 'main') then
+    raise exception 'An order needs at least one main laundry service (add-ons alone are not enough).';
+  end if;
+
+  return v_order;
+exception
+  when unique_violation then
+    -- Two identical requests arrived at the same moment: return the winner.
+    select * into v_order from public.orders
+    where customer_id = v_customer and client_request_id = p_client_request_id;
+    if found then return v_order; end if;
+    raise;
+end;
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 4.2 update_order_status — change status with optional remarks/reason.
+--     Also SECURITY INVOKER: RLS decides whether the user may update the order,
+--     the orders_before_update trigger decides whether the transition is valid,
+--     and orders_after_write records the history with these remarks.
+-- -----------------------------------------------------------------------------
+create or replace function public.update_order_status(
+  p_order_id   uuid,
+  p_new_status text,
+  p_remarks    text default null,
+  p_reason     text default null           -- required for 'cancelled' and 'on_hold'
+)
+returns public.orders
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_order public.orders;
+begin
+  perform set_config('app.status_remarks', coalesce(left(p_remarks, 500), ''), true);  -- true = this transaction only
+
+  update public.orders
+  set status        = p_new_status,
+      cancel_reason = case when p_new_status = 'cancelled' then nullif(trim(p_reason), '') else cancel_reason end,
+      hold_reason   = case when p_new_status = 'on_hold'   then nullif(trim(p_reason), '') else hold_reason end
+  where id = p_order_id
+  returning * into v_order;
+
+  if not found then
+    raise exception 'Order not found or you are not allowed to update it.' using errcode = '42501';
+  end if;
+  return v_order;
+end;
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 4.3 VIEW order_financials — totals and PAYMENT STATUS computed live.
+--     security_invoker = true → the view respects the caller's RLS, so a
+--     customer only sees their own orders' figures.
+-- -----------------------------------------------------------------------------
+create or replace view public.order_financials
+with (security_invoker = true)
+as
+with lines as (
+  select os.order_id,
+         sum(os.line_total)                  as subtotal,
+         bool_or(os.line_total is null)      as has_unpriced_items
+  from public.order_services os
+  group by os.order_id
+),
+money as (
+  select p.order_id,
+         sum(p.amount) filter (where p.payment_type = 'payment' and p.status = 'verified') as amount_paid,
+         sum(p.amount) filter (where p.payment_type = 'refund'  and p.status = 'verified') as amount_refunded,
+         sum(p.amount) filter (where p.payment_type = 'payment' and p.status = 'pending')  as amount_pending
+  from public.payments p
+  group by p.order_id
+),
+calc as (
+  select o.id                                        as order_id,
+         o.reference_no,
+         o.customer_id,
+         o.status                                    as order_status,
+         coalesce(l.subtotal, 0)::numeric(10,2)      as subtotal,
+         o.discount_amount,
+         greatest(coalesce(l.subtotal, 0) - o.discount_amount, 0)::numeric(10,2) as total_due,
+         coalesce(m.amount_paid, 0)::numeric(10,2)     as amount_paid,
+         coalesce(m.amount_refunded, 0)::numeric(10,2) as amount_refunded,
+         coalesce(m.amount_pending, 0)::numeric(10,2)  as amount_pending_verification,
+         coalesce(l.has_unpriced_items, false)        as has_unpriced_items,
+         o.created_at
+  from public.orders o
+  left join lines l on l.order_id = o.id
+  left join money m on m.order_id = o.id
+)
+select c.*,
+       (c.amount_paid - c.amount_refunded)::numeric(10,2)                              as net_paid,
+       greatest(c.total_due - (c.amount_paid - c.amount_refunded), 0)::numeric(10,2)  as balance,
+       case
+         when c.amount_refunded > 0 and c.amount_paid - c.amount_refunded <= 0 then 'refunded'
+         when c.amount_paid - c.amount_refunded <= 0                           then 'unpaid'
+         when c.amount_paid - c.amount_refunded < c.total_due                  then 'partially_paid'
+         else 'paid'
+       end                                                                      as payment_status
+from calc c;
+
+comment on view public.order_financials is 'Per-order subtotal, total due, payments, balance and derived payment status (unpaid / partially_paid / paid / refunded).';
+
+-- -----------------------------------------------------------------------------
+-- 4.4 VIEW daily_revenue — verified money in/out per day (Philippine date).
+--     Only administrators get rows.
+-- -----------------------------------------------------------------------------
+create or replace view public.daily_revenue
+with (security_invoker = true)
+as
+select (p.paid_at at time zone 'Asia/Manila')::date                                   as revenue_date,
+       count(*) filter (where p.payment_type = 'payment')                             as payment_count,
+       coalesce(sum(p.amount) filter (where p.payment_type = 'payment'), 0)::numeric(12,2) as gross_collected,
+       coalesce(sum(p.amount) filter (where p.payment_type = 'refund'), 0)::numeric(12,2)  as refunds,
+       coalesce(sum(case when p.payment_type = 'payment' then p.amount else -p.amount end), 0)::numeric(12,2) as net_revenue
+from public.payments p
+where p.status = 'verified'
+  and (select private.is_admin())
+group by 1;
+
+-- -----------------------------------------------------------------------------
+-- 4.5 get_admin_dashboard_summary — all KPI numbers in one call (admin only).
+--     SECURITY DEFINER so it can aggregate every order quickly, therefore it
+--     checks the admin role itself on the first line.
+-- -----------------------------------------------------------------------------
+create or replace function public.get_admin_dashboard_summary(
+  p_from date default null,   -- inclusive, Philippine date; default = first day of this month
+  p_to   date default null    -- inclusive; default = today
+)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_today date := (now() at time zone 'Asia/Manila')::date;
+  v_from  date := coalesce(p_from, date_trunc('month', v_today)::date);
+  v_to    date := coalesce(p_to, v_today);
+  v_result jsonb;
+begin
+  if not private.is_admin() then
+    raise exception 'Only administrators can view the dashboard summary.' using errcode = '42501';
+  end if;
+
+  select jsonb_build_object(
+    'period',              jsonb_build_object('from', v_from, 'to', v_to),
+    'orders_in_period',    (select count(*) from public.orders o
+                            where (o.created_at at time zone 'Asia/Manila')::date between v_from and v_to),
+    'orders_today',        (select count(*) from public.orders o
+                            where (o.created_at at time zone 'Asia/Manila')::date = v_today),
+    'pending_acceptance',  (select count(*) from public.orders o where o.status = 'submitted'),
+    'in_process',          (select count(*) from public.orders o
+                            where o.status in ('accepted', 'received', 'inspected', 'processing', 'quality_check')),
+    'ready_for_release',   (select count(*) from public.orders o where o.status in ('ready_for_pickup', 'out_for_delivery')),
+    'on_hold',             (select count(*) from public.orders o where o.status = 'on_hold'),
+    'revenue_in_period',   (select coalesce(sum(case when p.payment_type = 'payment' then p.amount else -p.amount end), 0)
+                            from public.payments p
+                            where p.status = 'verified'
+                              and (p.paid_at at time zone 'Asia/Manila')::date between v_from and v_to),
+    'revenue_today',       (select coalesce(sum(case when p.payment_type = 'payment' then p.amount else -p.amount end), 0)
+                            from public.payments p
+                            where p.status = 'verified'
+                              and (p.paid_at at time zone 'Asia/Manila')::date = v_today),
+    'outstanding_balance', (select coalesce(sum(f.balance), 0) from public.order_financials f
+                            where f.order_status <> 'cancelled'),
+    'payments_to_verify',  (select count(*) from public.payments p where p.status = 'pending'),
+    'orders_by_status',    (select coalesce(jsonb_object_agg(s.status, s.total), '{}'::jsonb)
+                            from (select o.status, count(*) as total from public.orders o group by o.status) s),
+    'popular_services',    (select coalesce(jsonb_agg(t order by t.order_count desc), '[]'::jsonb)
+                            from (select sv.name, count(*) as order_count
+                                  from public.order_services os
+                                  join public.services sv on sv.id = os.service_id
+                                  join public.orders o on o.id = os.order_id
+                                  where o.status <> 'cancelled'
+                                  group by sv.name
+                                  order by count(*) desc
+                                  limit 5) t)
+  ) into v_result;
+
+  return v_result;
+end;
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 4.6 get_staff_dashboard_summary — counts for the logged-in staff member.
+--     SECURITY INVOKER: RLS already limits orders to the ones assigned to them.
+-- -----------------------------------------------------------------------------
+create or replace function public.get_staff_dashboard_summary()
+returns jsonb
+language sql
+stable
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'assigned_active', count(*) filter (where o.status not in ('released', 'cancelled')),
+    'to_receive',      count(*) filter (where o.status in ('accepted', 'received')),
+    'processing',      count(*) filter (where o.status in ('inspected', 'processing')),
+    'quality_check',   count(*) filter (where o.status = 'quality_check'),
+    'ready',           count(*) filter (where o.status in ('ready_for_pickup', 'out_for_delivery')),
+    'on_hold',         count(*) filter (where o.status = 'on_hold'),
+    'completed_today', count(*) filter (where o.status = 'released'
+                                        and (o.released_at at time zone 'Asia/Manila')::date
+                                            = (now() at time zone 'Asia/Manila')::date)
+  )
+  from public.orders o
+  where private.is_assigned_to_order(o.id);
+$$;
+
+
+-- =============================================================================
+-- 5. ROW LEVEL SECURITY
+-- =============================================================================
+-- With RLS enabled and no matching policy, PostgreSQL denies the operation
+-- (rows are invisible / writes fail). Policies only ADD permissions.
+--   USING      → which existing rows the user may see / update / delete
+--   WITH CHECK → what the new or changed row must look like
+-- "(select auth.uid())" is wrapped in a SELECT so PostgreSQL evaluates it once
+-- per statement instead of once per row (Supabase performance guidance).
+-- =============================================================================
+
+alter table public.profiles          enable row level security;
+alter table public.services          enable row level security;
+alter table public.orders            enable row level security;
+alter table public.order_services    enable row level security;
+alter table public.laundry_intakes   enable row level security;
+alter table public.order_status_logs enable row level security;
+alter table public.payments          enable row level security;
+alter table public.order_assignments enable row level security;
+alter table public.notifications     enable row level security;
+alter table public.operating_hours   enable row level security;
+
+-- ---------------- profiles ----------------
+create policy "profiles: read own, assigned customers (staff), all (admin)"
+  on public.profiles for select to authenticated
+  using (
+    id = (select auth.uid())
+    or (select private.is_admin())
+    or private.staff_can_view_profile(id)
+  );
+
+-- No INSERT policy: profiles are created only by the sign-up trigger.
+
+create policy "profiles: users update own, admins update any"
+  on public.profiles for update to authenticated
+  using      (id = (select auth.uid()) or (select private.is_admin()))
+  with check (id = (select auth.uid()) or (select private.is_admin()));
+  -- Which COLUMNS may change is enforced by trigger profiles_before_update.
+
+-- No DELETE policy: accounts are removed from Supabase Auth (cascade) by the owner.
+
+-- ---------------- services ----------------
+create policy "services: everyone reads active services"
+  on public.services for select to anon, authenticated
+  using (is_active);
+
+create policy "services: admins read all services"
+  on public.services for select to authenticated
+  using ((select private.is_admin()));
+
+create policy "services: admins insert"
+  on public.services for insert to authenticated
+  with check ((select private.is_admin()));
+
+create policy "services: admins update"
+  on public.services for update to authenticated
+  using ((select private.is_admin())) with check ((select private.is_admin()));
+
+create policy "services: admins delete"
+  on public.services for delete to authenticated
+  using ((select private.is_admin()));
+  -- A service already used in an order cannot be deleted (FK RESTRICT): deactivate it instead.
+
+-- ---------------- orders ----------------
+create policy "orders: read own, assigned, encoded or all for admin"
+  on public.orders for select to authenticated
+  using (
+    customer_id = (select auth.uid())
+    or (select private.is_admin())
+    or private.is_assigned_to_order(id)
+    or (created_by = (select auth.uid()) and (select private.is_staff()))
+  );
+
+create policy "orders: customers create own, staff/admin create walk-ins"
+  on public.orders for insert to authenticated
+  with check (
+    (customer_id = (select auth.uid()) and (select private.current_app_role()) = 'customer')
+    or (select private.is_admin())
+    or (select private.is_staff())
+  );
+
+create policy "orders: customer own submitted, staff assigned, admin all"
+  on public.orders for update to authenticated
+  using (
+    (customer_id = (select auth.uid()) and status = 'submitted')
+    or (select private.is_admin())
+    or private.is_assigned_to_order(id)
+  )
+  with check (
+    customer_id = (select auth.uid())
+    or (select private.is_admin())
+    or private.is_assigned_to_order(id)
+  );
+
+create policy "orders: admins delete cancelled orders only"
+  on public.orders for delete to authenticated
+  using ((select private.is_admin()) and status = 'cancelled');
+
+-- ---------------- order_services ----------------
+create policy "order_services: read lines of accessible orders"
+  on public.order_services for select to authenticated
+  using (private.can_access_order(order_id));
+
+create policy "order_services: add lines to own draft order or as admin"
+  on public.order_services for insert to authenticated
+  with check (private.can_edit_draft_order(order_id) or (select private.is_admin()));
+
+create policy "order_services: update own draft, assigned staff, or admin"
+  on public.order_services for update to authenticated
+  using (
+    private.can_edit_draft_order(order_id)
+    or private.is_assigned_to_order(order_id)
+    or (select private.is_admin())
+  )
+  with check (
+    private.can_edit_draft_order(order_id)
+    or private.is_assigned_to_order(order_id)
+    or (select private.is_admin())
+  );
+
+create policy "order_services: remove from own draft order or as admin"
+  on public.order_services for delete to authenticated
+  using (private.can_edit_draft_order(order_id) or (select private.is_admin()));
+
+-- ---------------- laundry_intakes ----------------
+create policy "laundry_intakes: read for accessible orders"
+  on public.laundry_intakes for select to authenticated
+  using (private.can_access_order(order_id));
+
+create policy "laundry_intakes: assigned staff or admin record intake"
+  on public.laundry_intakes for insert to authenticated
+  with check (private.is_assigned_to_order(order_id) or (select private.is_admin()));
+
+create policy "laundry_intakes: assigned staff or admin correct intake"
+  on public.laundry_intakes for update to authenticated
+  using      (private.is_assigned_to_order(order_id) or (select private.is_admin()))
+  with check (private.is_assigned_to_order(order_id) or (select private.is_admin()));
+
+create policy "laundry_intakes: admins delete"
+  on public.laundry_intakes for delete to authenticated
+  using ((select private.is_admin()));
+
+-- ---------------- order_status_logs ----------------
+create policy "order_status_logs: read history of accessible orders"
+  on public.order_status_logs for select to authenticated
+  using (private.can_access_order(order_id));
+-- No INSERT / UPDATE / DELETE policies: the history is written only by the
+-- orders_after_write trigger and can never be edited from the website.
+
+-- ---------------- payments ----------------
+create policy "payments: read payments of accessible orders"
+  on public.payments for select to authenticated
+  using (private.can_access_order(order_id));
+
+create policy "payments: customer submits pending for own order, admin any"
+  on public.payments for insert to authenticated
+  with check (
+    (select private.is_admin())
+    or (private.is_order_owner(order_id)
+        and status = 'pending'
+        and payment_type = 'payment'
+        and verified_by is null)
+  );
+
+create policy "payments: admins verify or reject"
+  on public.payments for update to authenticated
+  using ((select private.is_admin())) with check ((select private.is_admin()));
+-- No DELETE policy: financial records are never deleted (reject or refund instead).
+
+-- ---------------- order_assignments ----------------
+create policy "order_assignments: staff read own, admins read all"
+  on public.order_assignments for select to authenticated
+  using (staff_id = (select auth.uid()) or (select private.is_admin()));
+
+create policy "order_assignments: admins assign"
+  on public.order_assignments for insert to authenticated
+  with check ((select private.is_admin()));
+
+create policy "order_assignments: admins update"
+  on public.order_assignments for update to authenticated
+  using ((select private.is_admin())) with check ((select private.is_admin()));
+
+create policy "order_assignments: admins delete"
+  on public.order_assignments for delete to authenticated
+  using ((select private.is_admin()));
+
+-- ---------------- notifications ----------------
+create policy "notifications: users read own"
+  on public.notifications for select to authenticated
+  using (recipient_id = (select auth.uid()));
+
+create policy "notifications: users mark own as read"
+  on public.notifications for update to authenticated
+  using (recipient_id = (select auth.uid())) with check (recipient_id = (select auth.uid()));
+  -- Column privilege below limits UPDATE to the is_read column only.
+
+create policy "notifications: users delete own"
+  on public.notifications for delete to authenticated
+  using (recipient_id = (select auth.uid()));
+-- No INSERT policy: notifications are created by triggers only.
+
+-- ---------------- operating_hours ----------------
+create policy "operating_hours: everyone reads"
+  on public.operating_hours for select to anon, authenticated
+  using (true);
+
+create policy "operating_hours: admins insert"
+  on public.operating_hours for insert to authenticated
+  with check ((select private.is_admin()));
+
+create policy "operating_hours: admins update"
+  on public.operating_hours for update to authenticated
+  using ((select private.is_admin())) with check ((select private.is_admin()));
+
+create policy "operating_hours: admins delete"
+  on public.operating_hours for delete to authenticated
+  using ((select private.is_admin()));
+
+
+-- =============================================================================
+-- 6. PRIVILEGES (defense in depth on top of RLS)
+-- =============================================================================
+
+-- Private helper schema: usable inside policies, not exposed through the API.
+revoke all on schema private from public;
+grant usage on schema private to authenticated;
+revoke all on all functions in schema private from public, anon;
+grant execute on all functions in schema private to authenticated;
+
+-- Anonymous visitors may only read the public catalogue.
+revoke all on all tables in schema public from anon;
+grant select on public.services, public.operating_hours to anon;
+revoke all on function public.place_order(uuid, jsonb, text, text, timestamptz, text, uuid) from public, anon;
+revoke all on function public.update_order_status(uuid, text, text, text) from public, anon;
+revoke all on function public.get_admin_dashboard_summary(date, date) from public, anon;
+revoke all on function public.get_staff_dashboard_summary() from public, anon;
+grant execute on function public.place_order(uuid, jsonb, text, text, timestamptz, text, uuid) to authenticated;
+grant execute on function public.update_order_status(uuid, text, text, text) to authenticated;
+grant execute on function public.get_admin_dashboard_summary(date, date) to authenticated;
+grant execute on function public.get_staff_dashboard_summary() to authenticated;
+
+-- The audit log is read-only for website users.
+revoke insert, update, delete, truncate on public.order_status_logs from authenticated;
+
+-- Notifications: users may only flip is_read.
+revoke insert, update, truncate on public.notifications from authenticated;
+grant update (is_read) on public.notifications to authenticated;
+
+-- Generated / server-managed columns cannot be written from the website.
+revoke truncate on all tables in schema public from authenticated;
+grant usage on sequence public.order_reference_seq to authenticated;
+
+-- =============================================================================
+-- END OF SCHEMA
+-- =============================================================================
