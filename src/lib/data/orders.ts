@@ -22,6 +22,8 @@ export type OrderFilters = {
   from?: string; // YYYY-MM-DD (Philippine date)
   to?: string;
   page: number;
+  /** Set by code only (customer detail page), never read from the URL. */
+  customerId?: string;
 };
 
 export function readFilters(sp: Record<string, string | string[] | undefined>): OrderFilters {
@@ -107,6 +109,7 @@ export async function listOrders(filters: OrderFilters): Promise<{ rows: OrderLi
   else if (filters.status) query = query.eq("status", filters.status);
   if (filters.from) query = query.gte("created_at", manilaDayBoundary(filters.from));
   if (filters.to) query = query.lt("created_at", manilaDayBoundary(filters.to, true));
+  if (filters.customerId && UUID.test(filters.customerId)) query = query.eq("customer_id", filters.customerId);
   if (filters.customer) {
     const term = filters.customer.replace(/[%_,()]/g, "");
     const { data: people } = await supabase

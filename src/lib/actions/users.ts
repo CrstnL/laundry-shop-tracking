@@ -42,9 +42,10 @@ export async function updateUserProfile(_prev: ActionResult | null, formData: Fo
 }
 
 export async function setUserRole(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  await requireRole(["admin"]);
+  const me = await requireRole(["admin"]);
   const role = formData.get("role");
   if (!isUserRole(role)) return fail("Choose a valid role.");
+  if (formData.get("userId") === me.id) return fail("You cannot change your own role. Ask another administrator.");
   const supabase = await createClient();
   const { error, count } = await supabase
     .from("profiles")
@@ -57,8 +58,9 @@ export async function setUserRole(_prev: ActionResult | null, formData: FormData
 }
 
 export async function setUserActive(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  await requireRole(["admin"]);
+  const me = await requireRole(["admin"]);
   const active = formData.get("active") === "true";
+  if (!active && formData.get("userId") === me.id) return fail("You cannot deactivate your own account.");
   const supabase = await createClient();
   const { error, count } = await supabase
     .from("profiles")
