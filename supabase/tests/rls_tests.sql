@@ -159,7 +159,7 @@ select set_config('test.order1', (public.place_order(
   '11111111-1111-1111-1111-111111111111',
   '[{"service_id":"00000000-0000-0000-0000-00000000005a","estimated_quantity":5},
     {"service_id":"00000000-0000-0000-0000-00000000005b"}]'::jsonb,
-  'pickup', null, now() + interval '1 day', 'Please use mild detergent')).id::text, true);
+  'pickup', null, (((now() at time zone 'Asia/Manila')::date + 1) + time '10:00') at time zone 'Asia/Manila', 'Please use mild detergent')).id::text, true);
 
 select tests.check('T15 order created with status submitted and LND reference',
   (select status = 'submitted' and reference_no ~ '^LND-[0-9]{6}-[0-9]{5}$'
@@ -279,6 +279,16 @@ select tests.expect_ok('T47 staff records bag intake',
 select tests.check('T48 received_by is the real staff member, not the faked id',
   (select received_by from public.laundry_intakes where order_id = current_setting('test.order1')::uuid)
   = '00000000-0000-0000-0000-0000000000b1');
+select tests.expect_ok('T48b staff corrects the bag weight (6.2 → 6.4 kg)',
+  format($$update public.laundry_intakes set weight_kg = 6.2 where order_id = %L$$, current_setting('test.order1')));
+select tests.expect_ok('T48c second correction back to 6.4 kg',
+  format($$update public.laundry_intakes set weight_kg = 6.4 where order_id = %L$$, current_setting('test.order1')));
+select tests.check('T48d every correction keeps the previous values in the intake history',
+  (select count(*) from public.laundry_intake_revisions where order_id = current_setting('test.order1')::uuid) = 2
+  and (select (previous_values ->> 'weight_kg')::numeric from public.laundry_intake_revisions
+       where order_id = current_setting('test.order1')::uuid order by id limit 1) = 6.4);
+select tests.expect_error('T48e intake history cannot be edited from the website',
+  format($$delete from public.laundry_intake_revisions where order_id = %L$$, current_setting('test.order1')));
 select tests.expect_error('T49 cannot mark inspected before confirming quantities',
   format($$select public.update_order_status(%L, 'inspected')$$, current_setting('test.order1')));
 select tests.expect_error('T50 staff cannot change the price of a line',
@@ -294,15 +304,42 @@ select tests.expect_ok('T54 staff: received → inspected',
   format($$select public.update_order_status(%L, 'inspected')$$, current_setting('test.order1')));
 select tests.expect_ok('T55 staff: inspected → processing',
   format($$select public.update_order_status(%L, 'processing', 'Washing started')$$, current_setting('test.order1')));
+select tests.expect_ok('T55b staff records the washing step',
+  format($$insert into public.order_processing_updates (order_id, stage, notes, recorded_by)
+           values (%L, 'washing', 'Cold wash', '00000000-0000-0000-0000-0000000000a1')$$, current_setting('test.order1')));
+select tests.check('T55c processing step is stamped with the real staff member',
+  (select recorded_by from public.order_processing_updates where order_id = current_setting('test.order1')::uuid)
+  = '00000000-0000-0000-0000-0000000000b1');
+select tests.expect_error('T55d processing steps cannot be deleted',
+  format($$delete from public.order_processing_updates where order_id = %L$$, current_setting('test.order1')));
+select tests.expect_error('T55e unknown processing stage is rejected',
+  format($$insert into public.order_processing_updates (order_id, stage) values (%L, 'teleporting')$$, current_setting('test.order1')));
 select tests.expect_ok('T56 staff puts order on hold with a reason',
   format($$select public.update_order_status(%L, 'on_hold', null, 'Washer #2 broke down')$$, current_setting('test.order1')));
 select tests.expect_error('T57 on-hold order must resume to the paused stage',
   format($$select public.update_order_status(%L, 'quality_check')$$, current_setting('test.order1')));
 select tests.expect_ok('T58 staff resumes to processing',
   format($$select public.update_order_status(%L, 'processing', 'Machine fixed')$$, current_setting('test.order1')));
-select tests.expect_ok('T59 staff: processing → quality_check → ready_for_pickup',
+select tests.expect_error('T58b processing steps are refused outside processing (on hold earlier, now checked in QC)',
   format($$select public.update_order_status(%1$L, 'quality_check');
-           select public.update_order_status(%1$L, 'ready_for_pickup')$$, current_setting('test.order1')));
+           insert into public.order_processing_updates (order_id, stage) values (%1$L, 'drying')$$, current_setting('test.order1')));
+select tests.expect_ok('T59 staff: processing → quality_check',
+  format($$select public.update_order_status(%L, 'quality_check')$$, current_setting('test.order1')));
+select tests.expect_error('T59b cannot mark ready without a passing quality check',
+  format($$select public.update_order_status(%L, 'ready_for_pickup')$$, current_setting('test.order1')));
+select tests.expect_error('T59c a failed checklist must describe the issue',
+  format($$select public.complete_quality_check(%L, true, true, false, true, true, true, null)$$, current_setting('test.order1')));
+select tests.expect_ok('T59d failed check with reprocess returns the order to processing',
+  format($$select public.complete_quality_check(%L, true, true, false, true, true, true, 'Shirts not folded', true)$$,
+         current_setting('test.order1')));
+select tests.check('T59e order is back in processing and the failed check is stored',
+  (select status = 'processing' from public.orders where id = current_setting('test.order1')::uuid)
+  and (select count(*) from public.quality_checks where order_id = current_setting('test.order1')::uuid and not passed) = 1);
+select tests.expect_ok('T59f passing checklist moves the order to ready_for_pickup',
+  format($$select public.update_order_status(%1$L, 'quality_check');
+           select public.complete_quality_check(%1$L, true, true, true, true, true, true)$$, current_setting('test.order1')));
+select tests.check('T59g order is ready for pickup',
+  (select status from public.orders where id = current_setting('test.order1')::uuid) = 'ready_for_pickup');
 select tests.expect_error('T60 cannot release while unpaid',
   format($$select public.update_order_status(%L, 'released')$$, current_setting('test.order1')));
 select tests.expect_error('T61 staff cannot record payments',
@@ -365,15 +402,18 @@ select tests.expect_ok('T78 admin can refund part of a payment',
            values (%L, 'refund', 20, 'cash', 'verified', 'Damaged shirt compensation')$$, current_setting('test.order1')));
 select tests.expect_error('T79 refund larger than amount paid is blocked',
   format($$insert into public.payments (order_id, payment_type, amount, method, status)
-           values (%L, 'refund', 1000, 'cash', 'verified')$$, current_setting('test.order1')));
+           values (%L, 'refund', 1000, 'cash', 'verified', 'Too much')$$, current_setting('test.order1')));
+select tests.expect_error('T79b a refund must state its reason',
+  format($$insert into public.payments (order_id, payment_type, amount, method, status)
+           values (%L, 'refund', 5, 'cash', 'verified')$$, current_setting('test.order1')));
 reset role;
 
 -- -----------------------------------------------------------------------------
 -- History and notifications
 -- -----------------------------------------------------------------------------
 select tests.login('00000000-0000-0000-0000-0000000000c1');
-select tests.check('T80 customer sees full status history (10 entries) with who changed it',
-  (select count(*) from public.order_status_logs where order_id = current_setting('test.order1')::uuid) = 10
+select tests.check('T80 customer sees full status history (12 entries) with who changed it',
+  (select count(*) from public.order_status_logs where order_id = current_setting('test.order1')::uuid) = 12
   and (select count(*) from public.order_status_logs
        where order_id = current_setting('test.order1')::uuid and changed_by is null) = 0);
 select tests.check('T81 customer received milestone notifications',
@@ -404,6 +444,78 @@ select tests.expect_ok('T89 admin can delete a cancelled order with no payments'
   format($$delete from public.orders where id = %L$$, current_setting('test.order2')));
 select tests.check('T90 admin cannot delete a released order (0 rows touched)',
   tests.row_count(format($$delete from public.orders where id = %L$$, current_setting('test.order1'))) = 0);
+reset role;
+
+
+-- -----------------------------------------------------------------------------
+-- PART 2: processing visibility, notifications, settings, delivery, schedule
+-- -----------------------------------------------------------------------------
+select tests.login('00000000-0000-0000-0000-0000000000c1');
+select tests.check('X01 customer sees the processing steps of their order',
+  (select count(*) from public.order_processing_updates where order_id = current_setting('test.order1')::uuid) = 1);
+select tests.check('X02 customer cannot read internal quality checks',
+  (select count(*) from public.quality_checks) = 0);
+select tests.expect_error('X03 customer cannot record processing steps',
+  format($$insert into public.order_processing_updates (order_id, stage) values (%L, 'drying')$$, current_setting('test.order1')));
+select tests.check('X04 customer got typed notifications: processing update, payment received, payment reminder',
+  exists (select 1 from public.notifications where type = 'processing')
+  and exists (select 1 from public.notifications where type = 'payment' and title = 'Payment received')
+  and exists (select 1 from public.notifications where type = 'payment' and title = 'Payment reminder'));
+select tests.check('X05 customer cannot change shop settings (0 rows touched)',
+  tests.row_count($$update public.shop_settings set shop_name = 'Hacked'$$) = 0);
+select tests.expect_error('X06 delivery is refused while the shop has it disabled',
+  $$select public.place_order(gen_random_uuid(), '[{"service_id":"00000000-0000-0000-0000-00000000005a","estimated_quantity":3}]',
+     'delivery', 'Blk 1 Lot 2, Sample St.')$$);
+select tests.expect_error('X07 a schedule in the past is refused',
+  $$select public.place_order(gen_random_uuid(), '[{"service_id":"00000000-0000-0000-0000-00000000005a","estimated_quantity":3}]',
+     'pickup', null, now() - interval '1 hour')$$);
+select tests.expect_error('X08 a schedule outside opening hours is refused',
+  $$select public.place_order(gen_random_uuid(), '[{"service_id":"00000000-0000-0000-0000-00000000005a","estimated_quantity":3}]',
+     'pickup', null, (((now() at time zone 'Asia/Manila')::date + 1) + time '23:00') at time zone 'Asia/Manila')$$);
+select tests.check('X09 available time slots are listed for tomorrow',
+  (select count(*) from public.get_schedule_slots((now() at time zone 'Asia/Manila')::date + 1)) > 0);
+reset role;
+
+select tests.login_anon();
+select tests.check('X10 visitors can read the shop settings',
+  (select count(*) from public.shop_settings) = 1);
+select tests.expect_error('X11 visitors cannot list time slots',
+  $$select * from public.get_schedule_slots(current_date + 1)$$);
+reset role;
+
+select tests.login('00000000-0000-0000-0000-0000000000b1');
+select tests.check('X12 staff cannot change shop settings (0 rows touched)',
+  tests.row_count($$update public.shop_settings set delivery_fee = 0$$) = 0);
+select tests.expect_error('X13 staff cannot open the admin report',
+  $$select public.get_admin_report(current_date - 7, current_date)$$);
+select tests.check('X14 staff can read the quality checks of their assigned order',
+  (select count(*) from public.quality_checks where order_id = current_setting('test.order1')::uuid) = 2);
+reset role;
+
+select tests.login('00000000-0000-0000-0000-0000000000a1');
+select tests.expect_ok('X15 admin enables delivery with a PHP 60 fee and 1 order per slot',
+  $$update public.shop_settings set delivery_enabled = true, delivery_fee = 60, max_orders_per_slot = 1$$);
+select tests.check('X16 admin report returns real totals for today',
+  (public.get_admin_report(current_date - 1, current_date + 1) -> 'totals' ->> 'orders')::int >= 1);
+reset role;
+
+select tests.login('00000000-0000-0000-0000-0000000000c1');
+select tests.expect_error('X17 delivery without an address is refused',
+  $$select public.place_order(gen_random_uuid(), '[{"service_id":"00000000-0000-0000-0000-00000000005a","estimated_quantity":3}]',
+     'delivery')$$);
+select set_config('test.order3', (public.place_order(
+  '33333333-3333-3333-3333-333333333333',
+  '[{"service_id":"00000000-0000-0000-0000-00000000005a","estimated_quantity":3}]'::jsonb,
+  'delivery', 'Blk 1 Lot 2, Sample St.')).id::text, true);
+select tests.check('X18 delivery fee comes from the settings and is added to the total (150 + 60)',
+  (select delivery_fee = 60 and total_due = 210 from public.order_financials
+   where order_id = current_setting('test.order3')::uuid));
+select tests.expect_error('X19 a fully booked slot is refused',
+  $$select public.place_order(gen_random_uuid(), '[{"service_id":"00000000-0000-0000-0000-00000000005a","estimated_quantity":3}]',
+     'pickup', null, (((now() at time zone 'Asia/Manila')::date + 1) + time '10:00') at time zone 'Asia/Manila')$$);
+select tests.check('X20 customer cannot set their own delivery fee (recomputed from settings)',
+  tests.row_count(format($$update public.orders set delivery_fee = 0 where id = %L$$, current_setting('test.order3'))) = 1
+  and (select delivery_fee from public.orders where id = current_setting('test.order3')::uuid) = 60);
 reset role;
 
 -- -----------------------------------------------------------------------------

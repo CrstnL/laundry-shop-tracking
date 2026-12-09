@@ -47,3 +47,17 @@ insert into public.operating_hours (day_of_week, opens_at, closes_at, is_closed)
   (5, '07:00', '20:00', false),
   (6, '08:00', '18:00', false)
 on conflict (day_of_week) do nothing;
+
+-- Part 2: icons shown on the service cards (see services.icon CHECK list).
+update public.services s set icon = v.icon
+from (values ('Wash & Fold', 'washing-machine'),
+             ('Wash, Dry & Iron', 'iron'),
+             ('Dry Cleaning', 'shirt'),
+             ('Ironing Only', 'iron'),
+             ('Comforter / Blanket Cleaning', 'bed'),
+             ('Shoe Cleaning', 'footprints'),
+             ('Stain Treatment', 'droplets'),
+             ('Fabric Softener & Fragrance', 'flower'),
+             ('Hypoallergenic Detergent', 'shield'),
+             ('Express Service', 'zap')) as v(name, icon)
+where s.name = v.name and s.icon = 'shirt';
