@@ -13,6 +13,11 @@ import {
 } from "@/lib/validation";
 import type { ActionResult } from "@/types";
 
+/** Echo back what the user typed (never passwords) so React can refill the form. */
+function keep(formData: FormData, ...names: string[]) {
+  return Object.fromEntries(names.map((n) => [n, formData.get(n)?.toString() ?? ""]));
+}
+
 /**
  * Server Actions for authentication. They run on the server only, so input is
  * validated again here no matter what the browser sends.
@@ -25,7 +30,12 @@ export async function login(_prev: ActionResult, formData: FormData): Promise<Ac
     password: formData.get("password"),
   });
   if (!parsed.success) {
-    return { ok: false, message: "Please fix the highlighted fields.", fieldErrors: fieldErrorsFrom(parsed.error) };
+    return {
+      ok: false,
+      message: "Please fix the highlighted fields.",
+      fieldErrors: fieldErrorsFrom(parsed.error),
+      values: keep(formData, "email"),
+    };
   }
 
   const supabase = await createClient();
@@ -35,9 +45,13 @@ export async function login(_prev: ActionResult, formData: FormData): Promise<Ac
     // Same message for "wrong password" and "no such user" so attackers cannot
     // discover which emails are registered.
     if (error?.code === "email_not_confirmed") {
-      return { ok: false, message: "Please confirm your email first. Check your inbox for the link." };
+      return {
+        ok: false,
+        message: "Please confirm your email first. Check your inbox for the link.",
+        values: keep(formData, "email"),
+      };
     }
-    return { ok: false, message: "Incorrect email or password." };
+    return { ok: false, message: "Incorrect email or password.", values: keep(formData, "email") };
   }
 
   // The role is read from the database (profiles), never from the browser.
@@ -68,7 +82,12 @@ export async function register(_prev: ActionResult, formData: FormData): Promise
     confirmPassword: formData.get("confirmPassword"),
   });
   if (!parsed.success) {
-    return { ok: false, message: "Please fix the highlighted fields.", fieldErrors: fieldErrorsFrom(parsed.error) };
+    return {
+      ok: false,
+      message: "Please fix the highlighted fields.",
+      fieldErrors: fieldErrorsFrom(parsed.error),
+      values: keep(formData, "fullName", "email", "phone"),
+    };
   }
 
   const { fullName, email, phone, password } = parsed.data;
@@ -85,13 +104,14 @@ export async function register(_prev: ActionResult, formData: FormData): Promise
   });
 
   if (error) {
+    const values = keep(formData, "fullName", "email", "phone");
     if (error.code === "weak_password") {
-      return { ok: false, message: "That password is too weak. Try a longer one." };
+      return { ok: false, message: "That password is too weak. Try a longer one.", values };
     }
     if (error.code === "over_email_send_rate_limit") {
-      return { ok: false, message: "Too many sign-up emails were sent. Please try again in a few minutes." };
+      return { ok: false, message: "Too many sign-up emails were sent. Please try again in a few minutes.", values };
     }
-    return { ok: false, message: "We could not create your account. Please try again." };
+    return { ok: false, message: "We could not create your account. Please try again.", values };
   }
 
   // If email confirmation is turned OFF in Supabase, the user is logged in immediately.
@@ -107,7 +127,12 @@ export async function register(_prev: ActionResult, formData: FormData): Promise
 export async function requestPasswordReset(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
   const parsed = forgotPasswordSchema.safeParse({ email: formData.get("email") });
   if (!parsed.success) {
-    return { ok: false, message: "Enter a valid email address.", fieldErrors: fieldErrorsFrom(parsed.error) };
+    return {
+      ok: false,
+      message: "Enter a valid email address.",
+      fieldErrors: fieldErrorsFrom(parsed.error),
+      values: keep(formData, "email"),
+    };
   }
 
   const supabase = await createClient();
