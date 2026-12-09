@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 460" role="img" aria-labelledby="t">
+  <title id="t">Freshly ironed shirt on a hanger beside a stack of folded clothes and an iron</title>
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#D9F4F7"/><stop offset="1" stop-color="#E5F2FC"/>
+    </linearGradient>
+    <linearGradient id="shirt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E5F2FC"/>
+    </linearGradient>
+    <filter id="s2" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="12" flood-color="#25364B" flood-opacity="0.15"/>
+    </filter>
+  </defs>
+  <rect x="20" y="20" width="520" height="420" rx="64" fill="url(#bg2)"/>
+  <circle cx="460" cy="90" r="54" fill="#FFFFFF" opacity="0.55"/>
+  <!-- rail -->
+  <rect x="70" y="78" width="260" height="10" rx="5" fill="#25364B" opacity="0.75"/>
+  <!-- hanger + shirt -->
+  <g filter="url(#s2)">
+    <path d="M200 88 q0 -14 12 -14 q12 0 12 12 q0 10 -12 14 v10" stroke="#25364B" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M212 112 l-96 46 l12 10 l84 -34 l84 34 l12 -10z" fill="#25364B" opacity="0.8"/>
+    <path d="M142 150 l52 -28 h36 l52 28 l34 56 l-34 18 l-14 -22 v170 a10 10 0 0 1 -10 10 h-92 a10 10 0 0 1 -10 -10 v-170 l-14 22 l-34 -18z" fill="url(#shirt)"/>
+    <path d="M194 122 l18 30 l18 -30" fill="none" stroke="#5799EC" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M212 152 v220" stroke="#D6E6F5" stroke-width="3"/>
+    <circle cx="212" cy="190" r="4" fill="#5799EC"/>
+    <circle cx="212" cy="230" r="4" fill="#5799EC"/>
+    <circle cx="212" cy="270" r="4" fill="#5799EC"/>
+    <circle cx="212" cy="310" r="4" fill="#5799EC"/>
+    <rect x="232" y="176" width="28" height="20" rx="4" fill="none" stroke="#D6E6F5" stroke-width="3"/>
+  </g>
+  <!-- folded stack -->
+  <g filter="url(#s2)">
+    <rect x="320" y="330" width="170" height="40" rx="10" fill="#2878D8"/>
+    <rect x="320" y="346" width="170" height="6" fill="#FFFFFF" opacity="0.25"/>
+    <rect x="330" y="292" width="150" height="40" rx="10" fill="#FFFFFF"/>
+    <rect x="330" y="308" width="150" height="6" fill="#5799EC" opacity="0.25"/>
+    <rect x="340" y="256" width="130" height="38" rx="10" fill="#26A6B5"/>
+    <rect x="340" y="271" width="130" height="6" fill="#FFFFFF" opacity="0.3"/>
+    <rect x="352" y="222" width="106" height="36" rx="10" fill="#D9F4F7"/>
+    <rect x="352" y="236" width="106" height="5" fill="#26A6B5" opacity="0.35"/>
+  </g>
+  <!-- iron -->
+  <g filter="url(#s2)">
+    <path d="M70 392 q6 -52 64 -58 h64 v58z" fill="#5799EC"/>
+    <path d="M70 392 h128 v10 h-128z" fill="#25364B" opacity="0.85"/>
+    <path d="M118 334 q0 -26 26 -26 h40 q14 0 14 14 v12" stroke="#25364B" stroke-width="8" fill="none" stroke-linecap="round"/>
+    <circle cx="160" cy="362" r="8" fill="#FFFFFF"/>
+  </g>
+  <!-- steam + sparkles -->
+  <g stroke="#26A6B5" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.7">
+    <path d="M92 312 q-10 -14 0 -28 q10 -14 0 -28"/>
+    <path d="M112 306 q-10 -14 0 -28 q10 -14 0 -28"/>
+  </g>
+  <path d="M440 170 l5 13 l13 5 l-13 5 l-5 13 l-5 -13 l-13 -5 l13 -5z" fill="#2878D8" opacity="0.8"/>
+  <path d="M496 220 l3 8 l8 3 l-8 3 l-3 8 l-3 -8 l-8 -3 l8 -3z" fill="#26A6B5"/>
+</svg>
