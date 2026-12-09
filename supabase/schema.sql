@@ -1281,8 +1281,9 @@ group by 1;
 
 -- -----------------------------------------------------------------------------
 -- 4.5 get_admin_dashboard_summary — all KPI numbers in one call (admin only).
---     SECURITY DEFINER so it can aggregate every order quickly, therefore it
---     checks the admin role itself on the first line.
+--     SECURITY INVOKER: it runs with the caller's RLS. An admin can already
+--     read every order and payment, so the numbers are shop-wide; for anyone
+--     else the first line refuses (and RLS would hide the data anyway).
 -- -----------------------------------------------------------------------------
 create or replace function public.get_admin_dashboard_summary(
   p_from date default null,   -- inclusive, Philippine date; default = first day of this month
@@ -1291,7 +1292,6 @@ create or replace function public.get_admin_dashboard_summary(
 returns jsonb
 language plpgsql
 stable
-security definer
 set search_path = ''
 as $$
 declare
@@ -1411,13 +1411,13 @@ create policy "profiles: users update own, admins update any"
 -- No DELETE policy: accounts are removed from Supabase Auth (cascade) by the owner.
 
 -- ---------------- services ----------------
-create policy "services: everyone reads active services"
-  on public.services for select to anon, authenticated
+create policy "services: visitors read active services"
+  on public.services for select to anon
   using (is_active);
 
-create policy "services: admins read all services"
+create policy "services: users read active, admins read all"
   on public.services for select to authenticated
-  using ((select private.is_admin()));
+  using (is_active or (select private.is_admin()));
 
 create policy "services: admins insert"
   on public.services for insert to authenticated
