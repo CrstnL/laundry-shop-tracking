@@ -1,0 +1,423 @@
+-- =============================================================================
+--  Automated security (RLS) and business-rule tests
+-- =============================================================================
+--  How to run: paste the whole file into the Supabase SQL Editor and click Run.
+--  Everything happens inside ONE transaction that is ROLLED BACK at the end,
+--  so no test users or orders are left in your database.
+--
+--  How it works:
+--    tests.login(user_id) imitates a logged-in website user by switching to the
+--    "authenticated" database role and setting the JWT claims exactly like
+--    Supabase does for real API requests. RLS therefore applies for real.
+--    "reset role" switches back to the database owner for setup steps.
+--
+--  The final SELECT lists every test with PASS or FAIL.
+-- =============================================================================
+
+begin;
+
+create schema tests;
+create table tests.results (
+  id      serial primary key,
+  label   text not null,
+  passed  boolean not null,
+  detail  text
+);
+grant usage on schema tests to authenticated, anon;
+grant all on tests.results to authenticated, anon;
+grant usage on sequence tests.results_id_seq to authenticated, anon;
+
+-- Pretend to be a website user.
+create function tests.login(p_user uuid) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',
+                     json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+end $$;
+
+create function tests.login_anon() returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  perform set_config('role', 'anon', true);
+end $$;
+
+create function tests.logout() returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', '', true);
+end $$;
+
+-- Record a boolean check.
+create function tests.check(p_label text, p_ok boolean, p_detail text default null) returns void
+language plpgsql as $$
+begin
+  insert into tests.results (label, passed, detail) values (p_label, coalesce(p_ok, false), p_detail);
+end $$;
+
+-- The statement MUST fail (permission denied, RLS violation or business-rule error).
+create function tests.expect_error(p_label text, p_sql text) returns void
+language plpgsql as $$
+begin
+  execute p_sql;
+  insert into tests.results (label, passed, detail) values (p_label, false, 'expected an error but statement succeeded');
+exception when others then
+  insert into tests.results (label, passed, detail) values (p_label, true, sqlerrm);
+end $$;
+
+-- The statement MUST succeed.
+create function tests.expect_ok(p_label text, p_sql text) returns void
+language plpgsql as $$
+begin
+  execute p_sql;
+  insert into tests.results (label, passed, detail) values (p_label, true, null);
+exception when others then
+  insert into tests.results (label, passed, detail) values (p_label, false, sqlerrm);
+end $$;
+
+-- How many rows did a statement touch? (RLS-blocked UPDATE/DELETE silently touch 0.)
+create function tests.row_count(p_sql text) returns integer
+language plpgsql as $$
+declare n integer;
+begin
+  execute p_sql;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+grant execute on all functions in schema tests to authenticated, anon;
+
+-- -----------------------------------------------------------------------------
+-- Setup (as database owner): five test accounts created through auth.users,
+-- exactly like a real sign-up, so the profile trigger runs.
+-- -----------------------------------------------------------------------------
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000a1', 'test.admin@example.com',  '{"full_name":"Test Admin"}'),
+  ('00000000-0000-0000-0000-0000000000b1', 'test.staff1@example.com', '{"full_name":"Test Staff One"}'),
+  ('00000000-0000-0000-0000-0000000000b2', 'test.staff2@example.com', '{"full_name":"Test Staff Two"}'),
+  ('00000000-0000-0000-0000-0000000000c1', 'test.cust1@example.com',  '{"full_name":"Test Customer One","phone":"09171234567"}'),
+  -- Malicious sign-up that tries to become admin through metadata:
+  ('00000000-0000-0000-0000-0000000000c2', 'test.cust2@example.com',  '{"full_name":"Sneaky Customer","role":"admin"}');
+
+select tests.check('T01 sign-up trigger creates a profile for every new user',
+  (select count(*) from public.profiles where email like 'test.%@example.com') = 5);
+select tests.check('T02 role metadata is ignored: sneaky sign-up is still a customer',
+  (select role from public.profiles where id = '00000000-0000-0000-0000-0000000000c2') = 'customer');
+
+-- Authorized role assignment (done by the owner in the SQL Editor).
+update public.profiles set role = 'admin' where id = '00000000-0000-0000-0000-0000000000a1';
+update public.profiles set role = 'staff' where id in ('00000000-0000-0000-0000-0000000000b1',
+                                                       '00000000-0000-0000-0000-0000000000b2');
+
+-- Test services (prices used in later checks).
+insert into public.services (id, name, category, pricing_unit, rate, minimum_charge, turnaround_hours) values
+  ('00000000-0000-0000-0000-00000000005a', 'TEST Wash Dry Fold', 'main',   'per_kg',  35.00, 150.00, 24),
+  ('00000000-0000-0000-0000-00000000005b', 'TEST Stain Treatment', 'add_on', 'flat', 50.00,   0.00, 24),
+  ('00000000-0000-0000-0000-00000000005c', 'TEST Inactive Service', 'main', 'per_kg', 99.00,   0.00, 24);
+update public.services set is_active = false where id = '00000000-0000-0000-0000-00000000005c';
+
+-- -----------------------------------------------------------------------------
+-- Anonymous visitor
+-- -----------------------------------------------------------------------------
+select tests.login_anon();
+select tests.check('T03 anon sees active services only',
+  (select count(*) from public.services where name like 'TEST %') = 2);
+select tests.expect_error('T04 anon cannot read orders', 'select count(*) from public.orders');
+select tests.expect_error('T05 anon cannot read profiles', 'select count(*) from public.profiles');
+reset role;
+
+-- -----------------------------------------------------------------------------
+-- Customer 1: profile rules
+-- -----------------------------------------------------------------------------
+select tests.login('00000000-0000-0000-0000-0000000000c1');
+select tests.check('T06 customer sees only their own profile',
+  (select count(*) from public.profiles) = 1);
+select tests.expect_error('T07 customer cannot promote themselves to admin',
+  $$update public.profiles set role = 'admin' where id = auth.uid()$$);
+select tests.expect_error('T08 customer cannot change their own email in profiles',
+  $$update public.profiles set email = 'x@example.com' where id = auth.uid()$$);
+select tests.expect_ok('T09 customer can update their own name and phone',
+  $$update public.profiles set full_name = 'Customer One Updated', phone = '09181234567' where id = auth.uid()$$);
+select tests.check('T10 customer cannot update another profile (0 rows touched)',
+  tests.row_count($$update public.profiles set full_name = 'Hacked' where id = '00000000-0000-0000-0000-0000000000c2'$$) = 0);
+select tests.expect_error('T11 customer cannot insert a profile directly',
+  $$insert into public.profiles (id, full_name, email) values (gen_random_uuid(), 'Fake', 'fake@example.com')$$);
+select tests.expect_error('T12 customer cannot create a service',
+  $$insert into public.services (name, pricing_unit, rate) values ('Free laundry', 'per_kg', 0)$$);
+
+-- -----------------------------------------------------------------------------
+-- Customer 1 places an order
+-- -----------------------------------------------------------------------------
+select tests.expect_error('T13 order with only an add-on is rejected',
+  $$select public.place_order('11111111-1111-1111-1111-111111111110',
+     '[{"service_id":"00000000-0000-0000-0000-00000000005b"}]')$$);
+select tests.expect_error('T14 inactive service cannot be ordered',
+  $$select public.place_order('11111111-1111-1111-1111-111111111112',
+     '[{"service_id":"00000000-0000-0000-0000-00000000005c","estimated_quantity":3}]')$$);
+
+select set_config('test.order1', (public.place_order(
+  '11111111-1111-1111-1111-111111111111',
+  '[{"service_id":"00000000-0000-0000-0000-00000000005a","estimated_quantity":5},
+    {"service_id":"00000000-0000-0000-0000-00000000005b"}]'::jsonb,
+  'pickup', null, now() + interval '1 day', 'Please use mild detergent')).id::text, true);
+
+select tests.check('T15 order created with status submitted and LND reference',
+  (select status = 'submitted' and reference_no ~ '^LND-[0-9]{6}-[0-9]{5}$'
+   from public.orders where id = current_setting('test.order1')::uuid));
+select tests.check('T16 same request id twice returns the SAME order (no duplicate)',
+  (public.place_order('11111111-1111-1111-1111-111111111111',
+     '[{"service_id":"00000000-0000-0000-0000-00000000005a","estimated_quantity":5}]')).id
+  = current_setting('test.order1')::uuid
+  and (select count(*) from public.orders) = 1);
+select tests.check('T17 price snapshot copied from services (rate 35.00)',
+  (select applied_rate from public.order_services
+   where order_id = current_setting('test.order1')::uuid
+     and service_id = '00000000-0000-0000-0000-00000000005a') = 35.00);
+select tests.check('T18 estimate total = max(5 kg × 35, 150) + 50 = 225.00',
+  (select total_due from public.order_financials where order_id = current_setting('test.order1')::uuid) = 225.00);
+select tests.check('T19 new order is unpaid',
+  (select payment_status from public.order_financials where order_id = current_setting('test.order1')::uuid) = 'unpaid');
+select tests.check('T20 status history has the "submitted" entry',
+  (select count(*) from public.order_status_logs
+   where order_id = current_setting('test.order1')::uuid and to_status = 'submitted') = 1);
+select tests.expect_error('T21 customer cannot give themselves a discount',
+  format($$update public.orders set discount_amount = 100 where id = %L$$, current_setting('test.order1')));
+select tests.expect_error('T22 customer cannot jump the workflow (submitted → processing)',
+  format($$select public.update_order_status(%L, 'processing')$$, current_setting('test.order1')));
+select tests.expect_error('T23 customer cannot change the applied rate',
+  format($$update public.order_services set applied_rate = 1 where order_id = %L$$, current_setting('test.order1')));
+select tests.expect_error('T24 customer cannot write the status history directly',
+  format($$insert into public.order_status_logs (order_id, to_status) values (%L, 'released')$$, current_setting('test.order1')));
+select tests.expect_error('T25 customer cannot record a verified/cash payment',
+  format($$insert into public.payments (order_id, amount, method, status) values (%L, 225, 'cash', 'verified')$$, current_setting('test.order1')));
+select tests.expect_error('T26 customer cannot write line_total (generated column)',
+  format($$update public.order_services set line_total = 1 where order_id = %L$$, current_setting('test.order1')));
+reset role;
+
+-- -----------------------------------------------------------------------------
+-- Customer 2 must not see or touch Customer 1's data
+-- -----------------------------------------------------------------------------
+select tests.login('00000000-0000-0000-0000-0000000000c2');
+select tests.check('T27 other customer sees 0 orders of customer 1',
+  (select count(*) from public.orders) = 0);
+select tests.check('T28 other customer sees 0 order lines / logs / payments of customer 1',
+  (select count(*) from public.order_services) + (select count(*) from public.order_status_logs)
+  + (select count(*) from public.payments) = 0);
+select tests.expect_error('T29 other customer cannot cancel customer 1''s order',
+  format($$select public.update_order_status(%L, 'cancelled', null, 'not mine')$$, current_setting('test.order1')));
+select tests.expect_error('T30 customer cannot place an order for someone else',
+  $$select public.place_order(gen_random_uuid(),
+     '[{"service_id":"00000000-0000-0000-0000-00000000005a","estimated_quantity":2}]',
+     'pickup', null, null, null, '00000000-0000-0000-0000-0000000000c1')$$);
+select tests.expect_error('T31 customer cannot call the admin dashboard function',
+  $$select public.get_admin_dashboard_summary()$$);
+reset role;
+
+-- -----------------------------------------------------------------------------
+-- Admin changes price; old order keeps its price
+-- -----------------------------------------------------------------------------
+select tests.login('00000000-0000-0000-0000-0000000000a1');
+select tests.expect_ok('T32 admin can update service price',
+  $$update public.services set rate = 40.00 where id = '00000000-0000-0000-0000-00000000005a'$$);
+select tests.check('T33 historical order still uses 35.00 after the price change',
+  (select applied_rate from public.order_services
+   where order_id = current_setting('test.order1')::uuid
+     and service_id = '00000000-0000-0000-0000-00000000005a') = 35.00);
+select tests.expect_error('T34 admin cannot change their own role (lock-out protection)',
+  $$update public.profiles set role = 'customer' where id = auth.uid()$$);
+reset role;
+
+-- -----------------------------------------------------------------------------
+-- Staff before assignment
+-- -----------------------------------------------------------------------------
+select tests.login('00000000-0000-0000-0000-0000000000b1');
+select tests.check('T35 staff cannot see unassigned orders',
+  (select count(*) from public.orders) = 0);
+select tests.expect_error('T36 staff cannot accept an order (admin only)',
+  format($$select public.update_order_status(%L, 'accepted')$$, current_setting('test.order1')));
+select tests.expect_error('T37 staff cannot assign orders',
+  format($$insert into public.order_assignments (order_id, staff_id) values (%L, auth.uid())$$, current_setting('test.order1')));
+reset role;
+
+-- Admin accepts and assigns staff 1
+select tests.login('00000000-0000-0000-0000-0000000000a1');
+select tests.expect_ok('T38 admin accepts the order',
+  format($$select public.update_order_status(%L, 'accepted', 'Capacity available')$$, current_setting('test.order1')));
+select tests.expect_ok('T39 admin assigns staff 1',
+  format($$insert into public.order_assignments (order_id, staff_id, task) values (%L, '00000000-0000-0000-0000-0000000000b1', 'processing')$$, current_setting('test.order1')));
+select tests.expect_error('T40 a customer account cannot be assigned as staff',
+  format($$insert into public.order_assignments (order_id, staff_id, task) values (%L, '00000000-0000-0000-0000-0000000000c2', 'intake')$$, current_setting('test.order1')));
+reset role;
+
+-- -----------------------------------------------------------------------------
+-- Staff 2 (not assigned) still sees nothing
+-- -----------------------------------------------------------------------------
+select tests.login('00000000-0000-0000-0000-0000000000b2');
+select tests.check('T41 unassigned staff still sees 0 orders',
+  (select count(*) from public.orders) = 0);
+select tests.check('T42 unassigned staff cannot update the order (0 rows)',
+  tests.row_count(format($$update public.orders set estimated_completion = now() where id = %L$$, current_setting('test.order1'))) = 0);
+reset role;
+
+-- -----------------------------------------------------------------------------
+-- Staff 1 processes the order
+-- -----------------------------------------------------------------------------
+select tests.login('00000000-0000-0000-0000-0000000000b1');
+select tests.check('T43 assigned staff sees the order and the customer''s profile',
+  (select count(*) from public.orders) = 1
+  and exists (select 1 from public.profiles where id = '00000000-0000-0000-0000-0000000000c1'));
+select tests.check('T44 staff cannot see unrelated customer profiles',
+  not exists (select 1 from public.profiles where id = '00000000-0000-0000-0000-0000000000c2'));
+select tests.expect_ok('T45 staff marks laundry received',
+  format($$select public.update_order_status(%L, 'received')$$, current_setting('test.order1')));
+select tests.expect_error('T46 cannot mark inspected before recording intake',
+  format($$select public.update_order_status(%L, 'inspected')$$, current_setting('test.order1')));
+select tests.expect_ok('T47 staff records bag intake',
+  format($$insert into public.laundry_intakes (order_id, bag_label, weight_kg, item_count, inspection_notes, received_by)
+           values (%L, 'BAG-1', 6.4, 30, 'One shirt has a small tear', '00000000-0000-0000-0000-0000000000a1')$$,
+         current_setting('test.order1')));
+select tests.check('T48 received_by is the real staff member, not the faked id',
+  (select received_by from public.laundry_intakes where order_id = current_setting('test.order1')::uuid)
+  = '00000000-0000-0000-0000-0000000000b1');
+select tests.expect_error('T49 cannot mark inspected before confirming quantities',
+  format($$select public.update_order_status(%L, 'inspected')$$, current_setting('test.order1')));
+select tests.expect_error('T50 staff cannot change the price of a line',
+  format($$update public.order_services set applied_rate = 1 where order_id = %L$$, current_setting('test.order1')));
+select tests.expect_error('T51 staff cannot give discounts',
+  format($$update public.orders set discount_amount = 10 where id = %L$$, current_setting('test.order1')));
+select tests.expect_ok('T52 staff confirms the actual weight (6.4 kg)',
+  format($$update public.order_services set confirmed_quantity = 6.4
+           where order_id = %L and service_id = '00000000-0000-0000-0000-00000000005a'$$, current_setting('test.order1')));
+select tests.check('T53 final total recalculated: 6.4 × 35 = 224 + 50 = 274.00',
+  (select total_due from public.order_financials where order_id = current_setting('test.order1')::uuid) = 274.00);
+select tests.expect_ok('T54 staff: received → inspected',
+  format($$select public.update_order_status(%L, 'inspected')$$, current_setting('test.order1')));
+select tests.expect_ok('T55 staff: inspected → processing',
+  format($$select public.update_order_status(%L, 'processing', 'Washing started')$$, current_setting('test.order1')));
+select tests.expect_ok('T56 staff puts order on hold with a reason',
+  format($$select public.update_order_status(%L, 'on_hold', null, 'Washer #2 broke down')$$, current_setting('test.order1')));
+select tests.expect_error('T57 on-hold order must resume to the paused stage',
+  format($$select public.update_order_status(%L, 'quality_check')$$, current_setting('test.order1')));
+select tests.expect_ok('T58 staff resumes to processing',
+  format($$select public.update_order_status(%L, 'processing', 'Machine fixed')$$, current_setting('test.order1')));
+select tests.expect_ok('T59 staff: processing → quality_check → ready_for_pickup',
+  format($$select public.update_order_status(%1$L, 'quality_check');
+           select public.update_order_status(%1$L, 'ready_for_pickup')$$, current_setting('test.order1')));
+select tests.expect_error('T60 cannot release while unpaid',
+  format($$select public.update_order_status(%L, 'released')$$, current_setting('test.order1')));
+select tests.expect_error('T61 staff cannot record payments',
+  format($$insert into public.payments (order_id, amount, method) values (%L, 274, 'cash')$$, current_setting('test.order1')));
+select tests.check('T62 staff gets 0 rows from the revenue view',
+  (select count(*) from public.daily_revenue) = 0);
+select tests.expect_error('T63 staff cannot call the admin dashboard function',
+  $$select public.get_admin_dashboard_summary()$$);
+select tests.check('T64 staff dashboard summary counts the assigned order',
+  (public.get_staff_dashboard_summary() ->> 'ready')::int = 1);
+reset role;
+
+-- -----------------------------------------------------------------------------
+-- Payments
+-- -----------------------------------------------------------------------------
+select tests.login('00000000-0000-0000-0000-0000000000c1');
+select tests.expect_ok('T65 customer submits a GCash reference (pending)',
+  format($$insert into public.payments (order_id, amount, method, reference_no) values (%L, 100, 'gcash', 'GC-TEST-0001')$$,
+         current_setting('test.order1')));
+select tests.check('T66 customer payment stays pending until verified',
+  (select payment_status from public.order_financials where order_id = current_setting('test.order1')::uuid) = 'unpaid');
+select tests.check('T67 customer cannot verify their own payment (0 rows touched)',
+  tests.row_count(format($$update public.payments set status = 'verified' where order_id = %L$$, current_setting('test.order1'))) = 0);
+reset role;
+
+select tests.login('00000000-0000-0000-0000-0000000000a1');
+select tests.expect_ok('T68 admin verifies the GCash payment',
+  format($$update public.payments set status = 'verified' where order_id = %L and reference_no = 'GC-TEST-0001'$$,
+         current_setting('test.order1')));
+select tests.check('T69 order is now partially paid with balance 174.00',
+  (select payment_status = 'partially_paid' and balance = 174.00
+   from public.order_financials where order_id = current_setting('test.order1')::uuid));
+select tests.expect_error('T70 over-payment is blocked',
+  format($$insert into public.payments (order_id, amount, method, status) values (%L, 500, 'cash', 'verified')$$,
+         current_setting('test.order1')));
+select tests.expect_error('T71 the same GCash reference cannot be used twice',
+  format($$insert into public.payments (order_id, amount, method, reference_no) values (%L, 10, 'gcash', 'GC-TEST-0001')$$,
+         current_setting('test.order1')));
+select tests.expect_ok('T72 admin records the cash balance',
+  format($$insert into public.payments (order_id, amount, method, status) values (%L, 174, 'cash', 'verified')$$,
+         current_setting('test.order1')));
+select tests.check('T73 order is now paid',
+  (select payment_status from public.order_financials where order_id = current_setting('test.order1')::uuid) = 'paid');
+select tests.expect_error('T74 verified payments cannot be edited',
+  format($$update public.payments set amount = 1 where order_id = %L$$, current_setting('test.order1')));
+select tests.check('T75 admin dashboard returns real totals (revenue today = 274)',
+  (public.get_admin_dashboard_summary() ->> 'revenue_today')::numeric = 274);
+reset role;
+
+select tests.login('00000000-0000-0000-0000-0000000000b1');
+select tests.expect_ok('T76 staff releases the paid order',
+  format($$select public.update_order_status(%L, 'released', 'Claimed by customer')$$, current_setting('test.order1')));
+reset role;
+
+select tests.login('00000000-0000-0000-0000-0000000000a1');
+select tests.expect_error('T77 released orders are read-only, even for admin',
+  format($$update public.orders set discount_amount = 5 where id = %L$$, current_setting('test.order1')));
+select tests.expect_ok('T78 admin can refund part of a payment',
+  format($$insert into public.payments (order_id, payment_type, amount, method, status, notes)
+           values (%L, 'refund', 20, 'cash', 'verified', 'Damaged shirt compensation')$$, current_setting('test.order1')));
+select tests.expect_error('T79 refund larger than amount paid is blocked',
+  format($$insert into public.payments (order_id, payment_type, amount, method, status)
+           values (%L, 'refund', 1000, 'cash', 'verified')$$, current_setting('test.order1')));
+reset role;
+
+-- -----------------------------------------------------------------------------
+-- History and notifications
+-- -----------------------------------------------------------------------------
+select tests.login('00000000-0000-0000-0000-0000000000c1');
+select tests.check('T80 customer sees full status history (10 entries) with who changed it',
+  (select count(*) from public.order_status_logs where order_id = current_setting('test.order1')::uuid) = 10
+  and (select count(*) from public.order_status_logs
+       where order_id = current_setting('test.order1')::uuid and changed_by is null) = 0);
+select tests.check('T81 customer received milestone notifications',
+  (select count(*) from public.notifications) >= 5);
+select tests.expect_ok('T82 customer can mark notifications as read',
+  $$update public.notifications set is_read = true$$);
+select tests.expect_error('T83 customer cannot edit notification text',
+  $$update public.notifications set title = 'Free laundry!'$$);
+select tests.expect_error('T84 customer cannot create notifications',
+  $$insert into public.notifications (recipient_id, title, message) values (auth.uid(), 'x', 'y')$$);
+
+-- Customer cancels a second order (needs a reason)
+select set_config('test.order2', (public.place_order(
+  '22222222-2222-2222-2222-222222222222',
+  '[{"service_id":"00000000-0000-0000-0000-00000000005a","estimated_quantity":3}]'::jsonb)).id::text, true);
+select tests.expect_error('T85 cancelling requires a reason',
+  format($$select public.update_order_status(%L, 'cancelled')$$, current_setting('test.order2')));
+select tests.expect_ok('T86 customer cancels own submitted order with a reason',
+  format($$select public.update_order_status(%L, 'cancelled', null, 'Changed my mind')$$, current_setting('test.order2')));
+select tests.expect_error('T87 cancelled order cannot be reopened by the customer',
+  format($$select public.update_order_status(%L, 'submitted')$$, current_setting('test.order2')));
+reset role;
+
+select tests.login('00000000-0000-0000-0000-0000000000a1');
+select tests.expect_error('T88 service used in an order cannot be deleted (FK RESTRICT)',
+  $$delete from public.services where id = '00000000-0000-0000-0000-00000000005a'$$);
+select tests.expect_ok('T89 admin can delete a cancelled order with no payments',
+  format($$delete from public.orders where id = %L$$, current_setting('test.order2')));
+select tests.check('T90 admin cannot delete a released order (0 rows touched)',
+  tests.row_count(format($$delete from public.orders where id = %L$$, current_setting('test.order1'))) = 0);
+reset role;
+
+-- -----------------------------------------------------------------------------
+-- RESULTS
+-- -----------------------------------------------------------------------------
+select tests.logout();
+reset role;
+
+select label,
+       case when passed then 'PASS' else 'FAIL' end as result,
+       detail
+from tests.results
+order by id;
+
+select count(*) filter (where passed) as passed,
+       count(*) filter (where not passed) as failed
+from tests.results;
+
+rollback;
