@@ -1,20 +1,22 @@
 -- =============================================================================
---  Automated security (RLS) and business-rule tests
+--  Automated security (RLS) and business-rule tests — 90 checks
 -- =============================================================================
---  How to run: paste the whole file into the Supabase SQL Editor and click Run.
---  Everything happens inside ONE transaction that is ROLLED BACK at the end,
---  so no test users or orders are left in your database.
+--  HOW TO RUN
+--    Supabase: paste the whole file into SQL Editor and click Run.
+--    psql:     psql "$DATABASE_URL" -1 -f supabase/tests/rls_tests.sql
 --
---  How it works:
---    tests.login(user_id) imitates a logged-in website user by switching to the
---    "authenticated" database role and setting the JWT claims exactly like
---    Supabase does for real API requests. RLS therefore applies for real.
+--  NOTHING IS SAVED. The script finishes by deliberately raising an error
+--  that contains the test report. An error makes PostgreSQL roll back the
+--  whole script, so the test users, orders and payments disappear.
+--  So the "ERROR: TEST REPORT ..." you see at the end IS the result:
+--    "passed=90 failed=0" means every check passed.
+--
+--  HOW IT WORKS
+--    tests.login(user_id) imitates a logged-in website user: it switches to the
+--    "authenticated" database role and sets request.jwt.claims exactly like
+--    Supabase does for real API requests, so RLS applies for real.
 --    "reset role" switches back to the database owner for setup steps.
---
---  The final SELECT lists every test with PASS or FAIL.
 -- =============================================================================
-
-begin;
 
 create schema tests;
 create table tests.results (
@@ -405,19 +407,22 @@ select tests.check('T90 admin cannot delete a released order (0 rows touched)',
 reset role;
 
 -- -----------------------------------------------------------------------------
--- RESULTS
+-- REPORT (raised as an error on purpose so everything above is rolled back)
 -- -----------------------------------------------------------------------------
 select tests.logout();
 reset role;
 
-select label,
-       case when passed then 'PASS' else 'FAIL' end as result,
-       detail
-from tests.results
-order by id;
-
-select count(*) filter (where passed) as passed,
-       count(*) filter (where not passed) as failed
-from tests.results;
-
-rollback;
+do $$
+declare
+  v_report text;
+begin
+  select format(E'TEST REPORT: passed=%s failed=%s\n%s',
+                count(*) filter (where passed),
+                count(*) filter (where not passed),
+                string_agg(case when passed then 'PASS ' else 'FAIL ' end || label
+                           || case when not passed then ' -> ' || coalesce(detail, '') else '' end,
+                           E'\n' order by id))
+  into v_report
+  from tests.results;
+  raise exception '%', v_report;
+end $$;
