@@ -12,7 +12,7 @@ export default async function DashboardRedirect({
   searchParams: Promise<{ message?: string }>;
 }) {
   const profile = await getCurrentProfile();
-  if (!profile) redirect("/login");
+  if (!profile) redirect("/auth/signout"); // clears a stale cookie, then /login
   if (!profile.is_active) redirect("/auth/inactive");
 
   const { message } = await searchParams;

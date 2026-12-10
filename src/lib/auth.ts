@@ -35,13 +35,13 @@ export const getCurrentProfile = cache(async (): Promise<Profile | null> => {
 /**
  * Server-side guard for private layouts/pages and Server Actions.
  *   const profile = await requireRole(["admin"]);
- * - Not logged in            → /login
+ * - Not logged in            → /auth/signout → /login
  * - Account deactivated      → /login?error=inactive
  * - Logged in, wrong role    → that user's own dashboard
  */
 export async function requireRole(allowed: readonly UserRole[]): Promise<Profile> {
   const profile = await getCurrentProfile();
-  if (!profile) redirect("/login");
+  if (!profile) redirect("/auth/signout"); // clears a stale cookie, then /login
   if (!profile.is_active) redirect("/auth/inactive"); // signs out, then shows a message
   if (!allowed.includes(profile.role)) redirect(dashboardPathFor(profile.role));
   return profile;
