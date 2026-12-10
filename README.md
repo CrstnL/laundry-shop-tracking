@@ -6,14 +6,15 @@ weigh, process and quality-check assigned orders; the administrator manages
 orders, services, prices, payments, staff and reports. Every order has a unique
 reference number and a complete status and payment history.
 
-> **Status: Part 2 built and tested locally.** Public website, customer,
+> **Status: Part 2 built and deployed.** Public website, customer,
 > administrator and staff modules run on the Part 1 database and were tested
-> end to end against a local copy of it (see [Testing](#testing)). The live
-> URL below is added only after a Vercel deployment has been checked.
+> end to end against a local copy of it (see [Testing](#testing)). The
+> production deployment on Vercel (Singapore region, next to the Supabase
+> database) builds from `main`.
 
 | | |
 |---|---|
-| **Live URL** | _added after the first Vercel deployment_ |
+| **Live URL** | https://laundry-shop-tracking.vercel.app |
 | **Repository** | https://github.com/CrstnL/laundry-shop-tracking |
 | **Roles** | Customer · Laundry Staff · Administrator |
 

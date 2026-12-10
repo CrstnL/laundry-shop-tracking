@@ -73,7 +73,9 @@ export async function changePassword(_prev: ActionResult | null, formData: FormD
   if (checkError) {
     return { ok: false, message: "Your current password is incorrect.", fieldErrors: { currentPassword: ["Incorrect password."] } };
   }
-  await checker.auth.signOut();
+  // "local" ends only this temporary check session. The default ("global")
+  // would end every session of the user, including the one making this change.
+  await checker.auth.signOut({ scope: "local" });
 
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });

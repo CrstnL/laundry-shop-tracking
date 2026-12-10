@@ -62,7 +62,7 @@ export async function login(_prev: ActionResult, formData: FormData): Promise<Ac
     .single();
 
   if (!profile || !profile.is_active || !isUserRole(profile.role)) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     return { ok: false, message: "This account is deactivated. Please contact the shop." };
   }
 
@@ -182,6 +182,6 @@ export async function resetPassword(_prev: ActionResult, formData: FormData): Pr
 // ---------------------------------------------------------------- LOGOUT
 export async function logout() {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  await supabase.auth.signOut({ scope: "local" });
   redirect("/login?message=logged-out");
 }
