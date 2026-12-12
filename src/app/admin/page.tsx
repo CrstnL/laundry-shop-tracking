@@ -188,7 +188,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
             </Section>
           </div>
 
-          <div className="mt-6 grid gap-6 lg:grid-cols-3">
+          <div className="mt-6 grid gap-6 lg:grid-cols-2">
             <Section title="Orders by status">
               <RankBars
                 items={ORDER_STATUSES.map((st) => ({ label: ORDER_STATUS_LABELS[st], value: s.orders_by_status[st] ?? 0 })).filter(
@@ -199,12 +199,6 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
             </Section>
             <Section title="Popular services">
               <RankBars items={s.popular_services.map((p) => ({ label: p.name, value: p.order_count }))} empty="No orders yet." />
-            </Section>
-            <Section title="Staff workload (active orders)">
-              <RankBars
-                items={s.staff_workload.map((w) => ({ label: w.full_name, value: w.active_orders }))}
-                empty="No active staff assignments."
-              />
             </Section>
           </div>
 

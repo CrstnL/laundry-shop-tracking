@@ -7,7 +7,7 @@ import type { Tables } from "./database";
 
 export type { Database, Json, Tables, TablesInsert, TablesUpdate } from "./database";
 
-export const USER_ROLES = ["customer", "staff", "admin"] as const;
+export const USER_ROLES = ["customer", "admin"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 export const ORDER_STATUSES = [
@@ -205,7 +205,6 @@ export interface AdminDashboardSummary {
   total_orders: number;
   completed_orders: number;
   revenue_total: number;
-  staff_workload: { id: string; full_name: string; active_orders: number }[];
   orders_in_period: number;
   orders_today: number;
   pending_acceptance: number;
@@ -218,17 +217,6 @@ export interface AdminDashboardSummary {
   payments_to_verify: number;
   orders_by_status: Partial<Record<OrderStatus, number>>;
   popular_services: { name: string; order_count: number }[];
-}
-
-/** Shape returned by public.get_staff_dashboard_summary(). */
-export interface StaffDashboardSummary {
-  assigned_active: number;
-  to_receive: number;
-  processing: number;
-  quality_check: number;
-  ready: number;
-  on_hold: number;
-  completed_today: number;
 }
 
 /** Standard result for Server Actions used by forms. */
@@ -247,14 +235,6 @@ export interface AdminReport {
   daily: { day: string; orders: number; completed: number; cancelled: number; revenue: number }[];
   status_distribution: Partial<Record<OrderStatus, number>>;
   services: { name: string; pricing_unit: PricingUnit; order_count: number; quantity: number; sales: number }[];
-  staff: {
-    full_name: string;
-    active_orders: number;
-    processing_steps: number;
-    quality_checks: number;
-    bags_received: number;
-    orders_completed: number;
-  }[];
   cancelled: { reference_no: string; customer: string; reason: string | null; created_at: string }[];
   outstanding: {
     order_id: string;

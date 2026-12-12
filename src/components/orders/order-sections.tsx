@@ -215,8 +215,8 @@ export function OrderLines({
                     {l.confirmed_quantity != null
                       ? `Confirmed: ${formatQuantity(Number(l.confirmed_quantity), unit)}`
                       : qty != null
-                        ? `Estimate: ${formatQuantity(Number(qty), unit)} (awaiting staff confirmation)`
-                        : "Quantity to be confirmed by staff"}
+                        ? `Estimate: ${formatQuantity(Number(qty), unit)} (awaiting confirmation by the shop)`
+                        : "Quantity to be confirmed by the shop"}
                   </p>
                 )}
                 {l.notes && (
@@ -266,7 +266,7 @@ export function OrderLines({
           {financials.has_unpriced_items && (
             <p className="text-muted-foreground pt-1 text-xs">
               Some items are still being weighed, counted or quoted. The total
-              updates once staff confirm them.
+              updates once the shop confirms them.
             </p>
           )}
         </dl>
@@ -313,7 +313,7 @@ export function PaymentHistory({
     <Section title="Payments" icon={Receipt} actions={actions}>
       {detail.payments.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          No payments recorded yet. Payments are recorded by our staff at the
+          No payments recorded yet. Payments are recorded by the shop at the
           counter.
         </p>
       ) : (

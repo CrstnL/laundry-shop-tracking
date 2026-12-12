@@ -34,7 +34,6 @@ import { createClient } from "@/lib/supabase/server";
 function orderHrefFor(role: string | undefined) {
   if (role === "customer") return "/customer/orders/new";
   if (role === "admin") return "/admin/orders/new";
-  if (role === "staff") return "/staff";
   return "/login?next=/customer/orders/new";
 }
 
@@ -178,7 +177,7 @@ export default async function HomePage() {
             <h2 className="mt-2 text-3xl font-extrabold sm:text-4xl">Care for every kind of fabric</h2>
             <p className="mt-4 text-muted-foreground">
               Current prices from our price list. Your final charge is based on the weight or item count confirmed
-              by our staff when we receive your laundry.
+              by the shop when we receive your laundry.
             </p>
           </div>
 
@@ -254,10 +253,10 @@ export default async function HomePage() {
             </div>
             <ul className="grid gap-4 sm:grid-cols-2">
               {[
-                { icon: BadgeCheck, title: "Quality service", text: "Trained staff and a final quality checklist." },
+                { icon: BadgeCheck, title: "Quality service", text: "Careful handling and a final quality checklist." },
                 { icon: Bell, title: "Reliable order tracking", text: "Status and processing updates in your account." },
                 { icon: ReceiptText, title: "Transparent pricing", text: "Rates, minimums and fees shown before you order." },
-                { icon: ClipboardList, title: "Organized processing", text: "Tagged bags, recorded weights and assigned staff." },
+                { icon: ClipboardList, title: "Organized processing", text: "Tagged bags, recorded weights and step-by-step tracking." },
                 { icon: CircleCheckBig, title: "Convenient experience", text: "Book a time slot and pay when you collect." },
                 { icon: ShieldCheck, title: "Secure accounts", text: "Only you can see your orders and payments." },
               ].map(({ icon: Icon, title, text }) => (

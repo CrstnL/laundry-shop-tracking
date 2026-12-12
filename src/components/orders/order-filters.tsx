@@ -16,13 +16,11 @@ export function OrderFiltersBar({
   basePath,
   filters,
   services,
-  staff,
   showCustomer = false,
 }: {
   basePath: string;
   filters: OrderFilters;
   services?: { id: string; name: string }[];
-  staff?: { id: string; full_name: string }[];
   showCustomer?: boolean;
 }) {
   const active = Object.entries(filters).some(([k, v]) => k !== "page" && v);
@@ -79,19 +77,6 @@ export function OrderFiltersBar({
               {services.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
-        )}
-        {staff && (
-          <div className="space-y-1.5">
-            <Label htmlFor="flt-staff">Assigned staff</Label>
-            <NativeSelect id="flt-staff" name="staff" defaultValue={filters.staff ?? ""}>
-              <option value="">Any staff</option>
-              {staff.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.full_name}
                 </option>
               ))}
             </NativeSelect>

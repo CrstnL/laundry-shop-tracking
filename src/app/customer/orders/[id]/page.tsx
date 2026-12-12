@@ -43,7 +43,7 @@ export default async function CustomerOrderPage({
       </Button>
       <PageHeader
         title={`Order ${order.reference_no}`}
-        description="Live status from the shop. Every step below was recorded by our staff."
+        description="Live status from the shop. Every step below was recorded by the shop."
         actions={
           <>
             {detail.payments.length > 0 && (
@@ -86,7 +86,7 @@ export default async function CustomerOrderPage({
               Your reference number is{" "}
               <strong className="font-mono">{order.reference_no}</strong>. We
               will notify you here as soon as the shop accepts your order. The
-              final amount is based on the weight or item count our staff
+              final amount is based on the weight or item count the shop
               confirm.
             </p>
           </AlertDescription>

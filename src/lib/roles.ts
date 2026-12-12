@@ -11,18 +11,16 @@ import type { UserRole } from "@/types";
 /** Where each role lands after logging in. */
 export const DASHBOARD_PATH: Record<UserRole, string> = {
   customer: "/customer",
-  staff: "/staff",
   admin: "/admin",
 };
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   customer: "Customer",
-  staff: "Laundry Staff",
   admin: "Administrator",
 };
 
 export function isUserRole(value: unknown): value is UserRole {
-  return value === "customer" || value === "staff" || value === "admin";
+  return value === "customer" || value === "admin";
 }
 
 export function dashboardPathFor(role: UserRole | null | undefined) {
@@ -31,17 +29,16 @@ export function dashboardPathFor(role: UserRole | null | undefined) {
 
 /** Actions the UI may offer per role (mirrors the RLS policy table in docs/ARCHITECTURE.md). */
 export const PERMISSIONS = {
-  placeOrder: ["customer", "staff", "admin"],
+  placeOrder: ["customer", "admin"],
   cancelOwnSubmittedOrder: ["customer"],
   acceptOrCancelOrders: ["admin"],
-  updateAssignedOrderStatus: ["staff", "admin"],
-  recordIntake: ["staff", "admin"],
-  confirmQuantity: ["staff", "admin"],
+  updateOrderStatus: ["admin"],
+  recordIntake: ["admin"],
+  confirmQuantity: ["admin"],
   submitPaymentReference: ["customer"],
   recordAndVerifyPayments: ["admin"],
   manageServicesAndPrices: ["admin"],
   manageUsersAndRoles: ["admin"],
-  assignStaff: ["admin"],
   viewRevenue: ["admin"],
 } as const satisfies Record<string, readonly UserRole[]>;
 

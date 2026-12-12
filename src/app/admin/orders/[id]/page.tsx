@@ -9,7 +9,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { getOrderDetail, getOrderWorkData } from "@/lib/data/orders";
 import { createClient } from "@/lib/supabase/server";
-import type { AdminDashboardSummary } from "@/types";
 
 export const metadata: Metadata = { title: "Manage order" };
 
@@ -24,17 +23,10 @@ export default async function AdminOrderPage({
   const detail = await getOrderDetail(id);
   if (!detail) notFound();
   const supabase = await createClient();
-  const [work, { data: services }, { data: staff }, summary] = await Promise.all([
+  const [work, { data: services }] = await Promise.all([
     getOrderWorkData(id),
     supabase.from("services").select("id, name").eq("is_active", true).order("name"),
-    supabase.from("profiles").select("id, full_name").eq("role", "staff").eq("is_active", true).order("full_name"),
-    supabase.rpc("get_admin_dashboard_summary"),
   ]);
-  const workload = (summary.data as unknown as AdminDashboardSummary | null)?.staff_workload ?? [];
-  const staffWithLoad = (staff ?? []).map((s) => ({
-    ...s,
-    active_orders: workload.find((w) => w.id === s.id)?.active_orders ?? 0,
-  }));
 
   return (
     <>
@@ -45,7 +37,7 @@ export default async function AdminOrderPage({
       </Button>
       <PageHeader
         title={`Order ${detail.order.reference_no}`}
-        description={`${detail.customer?.full_name ?? "Customer"} · manage intake, pricing, staff, status and payments.`}
+        description={`${detail.customer?.full_name ?? "Customer"} · manage intake, pricing, processing, status and payments.`}
         actions={<OrderStatusBadge status={detail.order.status} className="text-sm" />}
       />
       {sp.created === "1" && (
@@ -59,7 +51,7 @@ export default async function AdminOrderPage({
           </AlertDescription>
         </Alert>
       )}
-      <OrderWorkspace detail={detail} work={work} role="admin" services={services ?? []} staff={staffWithLoad} />
+      <OrderWorkspace detail={detail} work={work} services={services ?? []} />
     </>
   );
 }

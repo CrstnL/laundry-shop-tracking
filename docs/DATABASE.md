@@ -364,3 +364,13 @@ tables are in 3NF and have RLS enabled.
 | `order_processing_updates` | anyone who can see the order (customer sees progress) | assigned staff or admin insert; no update or delete |
 | `quality_checks` | assigned staff or admin | assigned staff or admin insert; no update or delete |
 | `laundry_intake_revisions` | assigned staff or admin | trigger only |
+
+## 7. Part 3: two roles (`supabase/schema_part3.sql`)
+
+Run after `schema_part2.sql`. It replaces the role CHECK constraint so that
+`profiles.role` is only `customer` or `admin`, closes every open row in
+`order_assignments`, and turns any `staff` account into a deactivated
+`customer` account (past records keep their links). No RLS policy needed to
+change: every policy already allowed the administrator, and the staff branches
+can no longer match anyone. `order_assignments` stays for history but cannot
+receive new rows, because its trigger only accepts active staff accounts.

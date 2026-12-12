@@ -20,7 +20,6 @@ import { Button } from "@/components/ui/button";
 import {
   addIntake,
   addOrderLine,
-  assignStaff,
   changeOrderStatus,
   confirmQuantities,
   deleteIntake,
@@ -33,8 +32,6 @@ import {
 import { recordPayment, recordRefund } from "@/lib/actions/payments";
 import { formatQuantity } from "@/lib/utils";
 import {
-  ASSIGNMENT_TASK_LABELS,
-  ASSIGNMENT_TASKS,
   COLLECTION_METHOD_LABELS,
   COLLECTION_METHODS,
   NEXT_STATUSES,
@@ -62,13 +59,11 @@ const opts = <T extends string>(
 export function StatusControls({
   orderId,
   status,
-  role,
   resumeTo,
   releaseMethod,
 }: {
   orderId: string;
   status: OrderStatus;
-  role: "staff" | "admin";
   /** For on_hold orders: the stage the order was paused in. */
   resumeTo?: OrderStatus | null;
   /** "out for delivery" only applies to delivery orders. */
@@ -79,11 +74,9 @@ export function StatusControls({
   if (status === "quality_check")
     next = next.filter((s) => s !== "ready_for_pickup");
   if (status === "on_hold") next = resumeTo ? [resumeTo] : [];
-  if (status === "on_hold" && role === "admin") next.push("cancelled");
+  if (status === "on_hold") next.push("cancelled");
   if (releaseMethod !== "delivery")
     next = next.filter((s) => s !== "out_for_delivery");
-  if (role === "staff")
-    next = next.filter((s) => s !== "cancelled" && s !== "accepted");
   if (next.length === 0) return null;
 
   return (
@@ -430,51 +423,8 @@ export function RemoveLineButton({
 }
 
 // ---------------------------------------------------------------------------
-// Assignment, processing steps and quality check
+// Processing steps and quality check
 // ---------------------------------------------------------------------------
-export function AssignForm({
-  orderId,
-  staff,
-}: {
-  orderId: string;
-  staff: { id: string; full_name: string; active_orders?: number }[];
-}) {
-  return (
-    <ActionForm action={assignStaff} resetOnSuccess className="space-y-3">
-      <input type="hidden" name="orderId" value={orderId} />
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field
-          as="select"
-          name="staffId"
-          label="Staff member"
-          placeholder="Choose…"
-          required
-          options={staff.map((s) => ({
-            value: s.id,
-            label:
-              s.active_orders != null
-                ? `${s.full_name} (${s.active_orders} active)`
-                : s.full_name,
-          }))}
-        />
-        <Field
-          as="select"
-          name="task"
-          label="Task"
-          options={opts(ASSIGNMENT_TASKS, ASSIGNMENT_TASK_LABELS)}
-          defaultValue="processing"
-        />
-      </div>
-      <Field
-        name="notes"
-        label="Note for the staff (optional)"
-        maxLength={300}
-      />
-      <SubmitButton className="h-9 px-4 text-sm">Assign</SubmitButton>
-    </ActionForm>
-  );
-}
-
 export function ProcessingStepForm({
   orderId,
   done,

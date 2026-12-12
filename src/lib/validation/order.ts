@@ -1,6 +1,5 @@
 import { z } from "zod";
 import {
-  ASSIGNMENT_TASKS,
   COLLECTION_METHODS,
   FRAGRANCES,
   ORDER_STATUSES,
@@ -94,13 +93,6 @@ export const qualityCheckSchema = z.object({
   labelAttached: z.boolean(),
   issues: optionalText(1000),
   reprocess: z.boolean(),
-});
-
-export const assignmentSchema = z.object({
-  orderId: z.uuid(),
-  staffId: z.uuid("Choose a staff member."),
-  task: z.enum(ASSIGNMENT_TASKS),
-  notes: optionalText(300),
 });
 
 export const orderDetailsSchema = z

@@ -1,5 +1,5 @@
 -- =============================================================================
---  Automated security (RLS) and business-rule tests — 126 checks
+--  Automated security (RLS) and business-rule tests — 117 checks
 -- =============================================================================
 --  HOW TO RUN
 --    Supabase: paste the whole file into SQL Editor and click Run.
@@ -9,7 +9,7 @@
 --  that contains the test report. An error makes PostgreSQL roll back the
 --  whole script, so the test users, orders and payments disappear.
 --  So the "ERROR: TEST REPORT ..." you see at the end IS the result:
---    "passed=126 failed=0" means every check passed.
+--    "passed=117 failed=0" means every check passed.
 --
 --  HOW IT WORKS
 --    tests.login(user_id) imitates a logged-in website user: it switches to the
@@ -88,26 +88,24 @@ end $$;
 grant execute on all functions in schema tests to authenticated, anon;
 
 -- -----------------------------------------------------------------------------
--- Setup (as database owner): five test accounts created through auth.users,
+-- Setup (as database owner): three test accounts created through auth.users,
 -- exactly like a real sign-up, so the profile trigger runs.
 -- -----------------------------------------------------------------------------
 insert into auth.users (id, email, raw_user_meta_data) values
   ('00000000-0000-0000-0000-0000000000a1', 'test.admin@example.com',  '{"full_name":"Test Admin"}'),
-  ('00000000-0000-0000-0000-0000000000b1', 'test.staff1@example.com', '{"full_name":"Test Staff One"}'),
-  ('00000000-0000-0000-0000-0000000000b2', 'test.staff2@example.com', '{"full_name":"Test Staff Two"}'),
   ('00000000-0000-0000-0000-0000000000c1', 'test.cust1@example.com',  '{"full_name":"Test Customer One","phone":"09171234567"}'),
   -- Malicious sign-up that tries to become admin through metadata:
   ('00000000-0000-0000-0000-0000000000c2', 'test.cust2@example.com',  '{"full_name":"Sneaky Customer","role":"admin"}');
 
 select tests.check('T01 sign-up trigger creates a profile for every new user',
-  (select count(*) from public.profiles where email like 'test.%@example.com') = 5);
+  (select count(*) from public.profiles where email like 'test.%@example.com') = 3);
 select tests.check('T02 role metadata is ignored: sneaky sign-up is still a customer',
   (select role from public.profiles where id = '00000000-0000-0000-0000-0000000000c2') = 'customer');
 
 -- Authorized role assignment (done by the owner in the SQL Editor).
 update public.profiles set role = 'admin' where id = '00000000-0000-0000-0000-0000000000a1';
-update public.profiles set role = 'staff' where id in ('00000000-0000-0000-0000-0000000000b1',
-                                                       '00000000-0000-0000-0000-0000000000b2');
+select tests.expect_error('T02b only two roles exist: a profile cannot be given the old "staff" role',
+  $$update public.profiles set role = 'staff' where id = '00000000-0000-0000-0000-0000000000c2'$$);
 
 -- Test services (prices used in later checks).
 insert into public.services (id, name, category, pricing_unit, rate, minimum_charge, turnaround_hours) values
@@ -228,58 +226,30 @@ select tests.expect_error('T34 admin cannot change their own role (lock-out prot
 reset role;
 
 -- -----------------------------------------------------------------------------
--- Staff before assignment
+-- Admin accepts and processes the order (there is no staff role any more)
 -- -----------------------------------------------------------------------------
-select tests.login('00000000-0000-0000-0000-0000000000b1');
-select tests.check('T35 staff cannot see unassigned orders',
-  (select count(*) from public.orders) = 0);
-select tests.expect_error('T36 staff cannot accept an order (admin only)',
-  format($$select public.update_order_status(%L, 'accepted')$$, current_setting('test.order1')));
-select tests.expect_error('T37 staff cannot assign orders',
-  format($$insert into public.order_assignments (order_id, staff_id) values (%L, auth.uid())$$, current_setting('test.order1')));
-reset role;
-
--- Admin accepts and assigns staff 1
 select tests.login('00000000-0000-0000-0000-0000000000a1');
 select tests.expect_ok('T38 admin accepts the order',
   format($$select public.update_order_status(%L, 'accepted', 'Capacity available')$$, current_setting('test.order1')));
-select tests.expect_ok('T39 admin assigns staff 1',
-  format($$insert into public.order_assignments (order_id, staff_id, task) values (%L, '00000000-0000-0000-0000-0000000000b1', 'processing')$$, current_setting('test.order1')));
-select tests.expect_error('T40 a customer account cannot be assigned as staff',
+select tests.expect_error('T39 orders cannot be assigned to an admin (assignments were staff-only)',
+  format($$insert into public.order_assignments (order_id, staff_id, task) values (%L, auth.uid(), 'processing')$$, current_setting('test.order1')));
+select tests.expect_error('T40 orders cannot be assigned to a customer either',
   format($$insert into public.order_assignments (order_id, staff_id, task) values (%L, '00000000-0000-0000-0000-0000000000c2', 'intake')$$, current_setting('test.order1')));
-reset role;
-
--- -----------------------------------------------------------------------------
--- Staff 2 (not assigned) still sees nothing
--- -----------------------------------------------------------------------------
-select tests.login('00000000-0000-0000-0000-0000000000b2');
-select tests.check('T41 unassigned staff still sees 0 orders',
-  (select count(*) from public.orders) = 0);
-select tests.check('T42 unassigned staff cannot update the order (0 rows)',
-  tests.row_count(format($$update public.orders set estimated_completion = now() where id = %L$$, current_setting('test.order1'))) = 0);
-reset role;
-
--- -----------------------------------------------------------------------------
--- Staff 1 processes the order
--- -----------------------------------------------------------------------------
-select tests.login('00000000-0000-0000-0000-0000000000b1');
-select tests.check('T43 assigned staff sees the order and the customer''s profile',
-  (select count(*) from public.orders) = 1
+select tests.check('T43 admin sees the order and the customer''s profile',
+  exists (select 1 from public.orders where id = current_setting('test.order1')::uuid)
   and exists (select 1 from public.profiles where id = '00000000-0000-0000-0000-0000000000c1'));
-select tests.check('T44 staff cannot see unrelated customer profiles',
-  not exists (select 1 from public.profiles where id = '00000000-0000-0000-0000-0000000000c2'));
-select tests.expect_ok('T45 staff marks laundry received',
+select tests.expect_ok('T45 admin marks laundry received',
   format($$select public.update_order_status(%L, 'received')$$, current_setting('test.order1')));
 select tests.expect_error('T46 cannot mark inspected before recording intake',
   format($$select public.update_order_status(%L, 'inspected')$$, current_setting('test.order1')));
-select tests.expect_ok('T47 staff records bag intake',
+select tests.expect_ok('T47 admin records bag intake',
   format($$insert into public.laundry_intakes (order_id, bag_label, weight_kg, item_count, inspection_notes, received_by)
-           values (%L, 'BAG-1', 6.4, 30, 'One shirt has a small tear', '00000000-0000-0000-0000-0000000000a1')$$,
+           values (%L, 'BAG-1', 6.4, 30, 'One shirt has a small tear', '00000000-0000-0000-0000-0000000000c1')$$,
          current_setting('test.order1')));
-select tests.check('T48 received_by is the real staff member, not the faked id',
+select tests.check('T48 received_by is the real admin, not the faked id',
   (select received_by from public.laundry_intakes where order_id = current_setting('test.order1')::uuid)
-  = '00000000-0000-0000-0000-0000000000b1');
-select tests.expect_ok('T48b staff corrects the bag weight (6.2 → 6.4 kg)',
+  = '00000000-0000-0000-0000-0000000000a1');
+select tests.expect_ok('T48b admin corrects the bag weight (6.2 → 6.4 kg)',
   format($$update public.laundry_intakes set weight_kg = 6.2 where order_id = %L$$, current_setting('test.order1')));
 select tests.expect_ok('T48c second correction back to 6.4 kg',
   format($$update public.laundry_intakes set weight_kg = 6.4 where order_id = %L$$, current_setting('test.order1')));
@@ -291,39 +261,35 @@ select tests.expect_error('T48e intake history cannot be edited from the website
   format($$delete from public.laundry_intake_revisions where order_id = %L$$, current_setting('test.order1')));
 select tests.expect_error('T49 cannot mark inspected before confirming quantities',
   format($$select public.update_order_status(%L, 'inspected')$$, current_setting('test.order1')));
-select tests.expect_error('T50 staff cannot change the price of a line',
-  format($$update public.order_services set applied_rate = 1 where order_id = %L$$, current_setting('test.order1')));
-select tests.expect_error('T51 staff cannot give discounts',
-  format($$update public.orders set discount_amount = 10 where id = %L$$, current_setting('test.order1')));
-select tests.expect_ok('T52 staff confirms the actual weight (6.4 kg)',
+select tests.expect_ok('T52 admin confirms the actual weight (6.4 kg)',
   format($$update public.order_services set confirmed_quantity = 6.4
            where order_id = %L and service_id = '00000000-0000-0000-0000-00000000005a'$$, current_setting('test.order1')));
 select tests.check('T53 final total recalculated: 6.4 × 35 = 224 + 50 = 274.00',
   (select total_due from public.order_financials where order_id = current_setting('test.order1')::uuid) = 274.00);
-select tests.expect_ok('T54 staff: received → inspected',
+select tests.expect_ok('T54 admin: received → inspected',
   format($$select public.update_order_status(%L, 'inspected')$$, current_setting('test.order1')));
-select tests.expect_ok('T55 staff: inspected → processing',
+select tests.expect_ok('T55 admin: inspected → processing',
   format($$select public.update_order_status(%L, 'processing', 'Washing started')$$, current_setting('test.order1')));
-select tests.expect_ok('T55b staff records the washing step',
+select tests.expect_ok('T55b admin records the washing step',
   format($$insert into public.order_processing_updates (order_id, stage, notes, recorded_by)
-           values (%L, 'washing', 'Cold wash', '00000000-0000-0000-0000-0000000000a1')$$, current_setting('test.order1')));
-select tests.check('T55c processing step is stamped with the real staff member',
+           values (%L, 'washing', 'Cold wash', '00000000-0000-0000-0000-0000000000c1')$$, current_setting('test.order1')));
+select tests.check('T55c processing step is stamped with the real admin, not the faked id',
   (select recorded_by from public.order_processing_updates where order_id = current_setting('test.order1')::uuid)
-  = '00000000-0000-0000-0000-0000000000b1');
+  = '00000000-0000-0000-0000-0000000000a1');
 select tests.expect_error('T55d processing steps cannot be deleted',
   format($$delete from public.order_processing_updates where order_id = %L$$, current_setting('test.order1')));
 select tests.expect_error('T55e unknown processing stage is rejected',
   format($$insert into public.order_processing_updates (order_id, stage) values (%L, 'teleporting')$$, current_setting('test.order1')));
-select tests.expect_ok('T56 staff puts order on hold with a reason',
+select tests.expect_ok('T56 admin puts order on hold with a reason',
   format($$select public.update_order_status(%L, 'on_hold', null, 'Washer #2 broke down')$$, current_setting('test.order1')));
 select tests.expect_error('T57 on-hold order must resume to the paused stage',
   format($$select public.update_order_status(%L, 'quality_check')$$, current_setting('test.order1')));
-select tests.expect_ok('T58 staff resumes to processing',
+select tests.expect_ok('T58 admin resumes to processing',
   format($$select public.update_order_status(%L, 'processing', 'Machine fixed')$$, current_setting('test.order1')));
 select tests.expect_error('T58b processing steps are refused outside processing (on hold earlier, now checked in QC)',
   format($$select public.update_order_status(%1$L, 'quality_check');
            insert into public.order_processing_updates (order_id, stage) values (%1$L, 'drying')$$, current_setting('test.order1')));
-select tests.expect_ok('T59 staff: processing → quality_check',
+select tests.expect_ok('T59 admin: processing → quality_check',
   format($$select public.update_order_status(%L, 'quality_check')$$, current_setting('test.order1')));
 select tests.expect_error('T59b cannot mark ready without a passing quality check',
   format($$select public.update_order_status(%L, 'ready_for_pickup')$$, current_setting('test.order1')));
@@ -342,14 +308,13 @@ select tests.check('T59g order is ready for pickup',
   (select status from public.orders where id = current_setting('test.order1')::uuid) = 'ready_for_pickup');
 select tests.expect_error('T60 cannot release while unpaid',
   format($$select public.update_order_status(%L, 'released')$$, current_setting('test.order1')));
-select tests.expect_error('T61 staff cannot record payments',
-  format($$insert into public.payments (order_id, amount, method) values (%L, 274, 'cash')$$, current_setting('test.order1')));
-select tests.check('T62 staff gets 0 rows from the revenue view',
+reset role;
+
+select tests.login('00000000-0000-0000-0000-0000000000c1');
+select tests.check('T62 customer gets 0 rows from the revenue view',
   (select count(*) from public.daily_revenue) = 0);
-select tests.expect_error('T63 staff cannot call the admin dashboard function',
+select tests.expect_error('T63 customer cannot call the admin dashboard function',
   $$select public.get_admin_dashboard_summary()$$);
-select tests.check('T64 staff dashboard summary counts the assigned order',
-  (public.get_staff_dashboard_summary() ->> 'ready')::int = 1);
 reset role;
 
 -- -----------------------------------------------------------------------------
@@ -394,12 +359,8 @@ select tests.check('T75 admin dashboard returns real totals (revenue today inclu
   and (public.get_admin_dashboard_summary() ->> 'revenue_today')::numeric >= 274);
 reset role;
 
-select tests.login('00000000-0000-0000-0000-0000000000b1');
-select tests.expect_ok('T76 staff releases the paid order',
+select tests.expect_ok('T76 admin releases the paid order',
   format($$select public.update_order_status(%L, 'released', 'Claimed by customer')$$, current_setting('test.order1')));
-reset role;
-
-select tests.login('00000000-0000-0000-0000-0000000000a1');
 select tests.expect_error('T77 released orders are read-only, even for admin',
   format($$update public.orders set discount_amount = 5 where id = %L$$, current_setting('test.order1')));
 select tests.expect_ok('T78 admin can refund part of a payment',
@@ -488,13 +449,13 @@ select tests.expect_error('X11 visitors cannot list time slots',
   $$select * from public.get_schedule_slots(current_date + 1)$$);
 reset role;
 
-select tests.login('00000000-0000-0000-0000-0000000000b1');
-select tests.check('X12 staff cannot change shop settings (0 rows touched)',
+select tests.login('00000000-0000-0000-0000-0000000000c1');
+select tests.check('X12 customer cannot change shop settings (0 rows touched)',
   tests.row_count($$update public.shop_settings set delivery_fee = 0$$) = 0);
-select tests.expect_error('X13 staff cannot open the admin report',
+select tests.expect_error('X13 customer cannot open the admin report',
   $$select public.get_admin_report(current_date - 7, current_date)$$);
-select tests.check('X14 staff can read the quality checks of their assigned order',
-  (select count(*) from public.quality_checks where order_id = current_setting('test.order1')::uuid) = 2);
+select tests.check('X14 quality checks are internal: the customer reads none',
+  (select count(*) from public.quality_checks where order_id = current_setting('test.order1')::uuid) = 0);
 reset role;
 
 select tests.login('00000000-0000-0000-0000-0000000000a1');

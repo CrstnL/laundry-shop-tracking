@@ -133,40 +133,6 @@ export default async function AdminReportsPage({
             </Section>
           </div>
 
-          <div className="mt-6">
-            <Section title="Staff productivity">
-              {r.staff.length === 0 ? (
-                <p className="text-muted-foreground text-sm">No active staff accounts.</p>
-              ) : (
-                <div className="relative overflow-x-auto">
-                  <table className="w-full min-w-[36rem] text-sm">
-                    <thead className="text-muted-foreground text-left text-xs uppercase">
-                      <tr>
-                        <th className="py-2">Staff</th>
-                        <th className="py-2 text-right">Active orders now</th>
-                        <th className="py-2 text-right">Bags received</th>
-                        <th className="py-2 text-right">Processing steps</th>
-                        <th className="py-2 text-right">Quality checks</th>
-                        <th className="py-2 text-right">Orders completed</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {r.staff.map((s) => (
-                        <tr key={s.full_name}>
-                          <td className="py-2">{s.full_name}</td>
-                          <td className="py-2 text-right tabular-nums">{s.active_orders}</td>
-                          <td className="py-2 text-right tabular-nums">{s.bags_received}</td>
-                          <td className="py-2 text-right tabular-nums">{s.processing_steps}</td>
-                          <td className="py-2 text-right tabular-nums">{s.quality_checks}</td>
-                          <td className="py-2 text-right tabular-nums">{s.orders_completed}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </Section>
-          </div>
 
           <div className="mt-6 grid gap-6 xl:grid-cols-2">
             <Section title="Outstanding balances">

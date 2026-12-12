@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: { default: `${name} — Laundry Order and Tracking`, template: `%s · ${name}` },
     description:
-      "Submit laundry orders, follow every processing stage, and manage a laundry shop's services, payments and staff.",
+      "Submit laundry orders, follow every processing stage, and manage a laundry shop's services, payments and customers.",
   };
 }
 

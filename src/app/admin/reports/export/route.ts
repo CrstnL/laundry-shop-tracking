@@ -37,9 +37,6 @@ export async function GET(request: Request) {
   add("Service", "Orders", "Quantity", "Sales");
   report.services.forEach((s) => add(s.name, s.order_count, s.quantity, s.sales));
   add();
-  add("Staff", "Active orders", "Processing steps", "Quality checks", "Bags received", "Orders completed");
-  report.staff.forEach((s) => add(s.full_name, s.active_orders, s.processing_steps, s.quality_checks, s.bags_received, s.orders_completed));
-  add();
   add("Cancelled order", "Customer", "Reason", "Created");
   report.cancelled.forEach((c) => add(c.reference_no, c.customer, c.reason, c.created_at));
   add();

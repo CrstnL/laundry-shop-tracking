@@ -6,7 +6,6 @@ import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { done, fail, formValues, friendlyDbError, text } from "@/lib/actions/helpers";
 import {
-  assignmentSchema,
   fieldErrorsFrom,
   intakeSchema,
   orderDetailsSchema,
@@ -93,7 +92,7 @@ export async function placeOrder(_prev: ActionResult | null, formData: FormData)
 // Change status (accept, receive, process, hold, cancel, release …)
 // ---------------------------------------------------------------------------
 export async function changeOrderStatus(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  await requireRole(["customer", "staff", "admin"]);
+  await requireRole(["customer", "admin"]);
   const parsed = updateStatusSchema.safeParse({
     orderId: formData.get("orderId"),
     newStatus: formData.get("newStatus"),
@@ -163,11 +162,11 @@ export async function updateOrderDetails(_prev: ActionResult | null, formData: F
 }
 
 // ---------------------------------------------------------------------------
-// Staff/admin: confirm actual quantities; admin: set quoted prices
+// Admin: confirm actual quantities and set quoted prices
 // Form fields: qty:<lineId> and (admin) rate:<lineId>
 // ---------------------------------------------------------------------------
 export async function confirmQuantities(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  const profile = await requireRole(["staff", "admin"]);
+  const profile = await requireRole(["admin"]);
   const orderId = String(formData.get("orderId") ?? "");
   const supabase = await createClient();
   const updates: { id: string; confirmed_quantity?: number | null; applied_rate?: number }[] = [];
@@ -238,7 +237,7 @@ export async function removeOrderLine(_prev: ActionResult | null, formData: Form
 // Intake (one record per bag) — history of corrections kept by trigger
 // ---------------------------------------------------------------------------
 export async function addIntake(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  const profile = await requireRole(["staff", "admin"]);
+  const profile = await requireRole(["admin"]);
   const parsed = intakeSchema.safeParse({
     orderId: formData.get("orderId"),
     bagLabel: formData.get("bagLabel"),
@@ -270,7 +269,7 @@ export async function addIntake(_prev: ActionResult | null, formData: FormData):
 }
 
 export async function updateIntake(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  await requireRole(["staff", "admin"]);
+  await requireRole(["admin"]);
   const parsed = intakeSchema.safeParse({
     orderId: formData.get("orderId"),
     bagLabel: formData.get("bagLabel"),
@@ -316,57 +315,10 @@ export async function deleteIntake(_prev: ActionResult | null, formData: FormDat
 }
 
 // ---------------------------------------------------------------------------
-// Assign / unassign staff (admin)
-// ---------------------------------------------------------------------------
-export async function assignStaff(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  await requireRole(["admin"]);
-  const parsed = assignmentSchema.safeParse({
-    orderId: formData.get("orderId"),
-    staffId: formData.get("staffId"),
-    task: formData.get("task"),
-    notes: text(formData, "notes"),
-  });
-  if (!parsed.success) return fail("Choose a staff member and a task.", { fieldErrors: fieldErrorsFrom(parsed.error) });
-  const d = parsed.data;
-  const supabase = await createClient();
-  // Re-activate an earlier assignment for the same task instead of duplicating it.
-  const { data: existing } = await supabase
-    .from("order_assignments")
-    .select("id")
-    .eq("order_id", d.orderId)
-    .eq("staff_id", d.staffId)
-    .eq("task", d.task)
-    .maybeSingle();
-  const { error } = existing
-    ? await supabase.from("order_assignments").update({ is_active: true, notes: d.notes ?? null }).eq("id", existing.id)
-    : await supabase.from("order_assignments").insert({
-        order_id: d.orderId,
-        staff_id: d.staffId,
-        task: d.task,
-        notes: d.notes ?? null,
-      });
-  if (error) return fail(friendlyDbError(error));
-  refresh();
-  return done("Staff member assigned and notified.");
-}
-
-export async function endAssignment(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  await requireRole(["admin"]);
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("order_assignments")
-    .update({ is_active: false })
-    .eq("id", String(formData.get("assignmentId") ?? ""));
-  if (error) return fail(friendlyDbError(error));
-  refresh();
-  return done("Assignment ended.");
-}
-
-// ---------------------------------------------------------------------------
-// Processing steps and quality check (assigned staff or admin)
+// Processing steps and quality check (admin)
 // ---------------------------------------------------------------------------
 export async function recordProcessingStep(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  await requireRole(["staff", "admin"]);
+  await requireRole(["admin"]);
   const parsed = processingStepSchema.safeParse({
     orderId: formData.get("orderId"),
     stage: formData.get("stage"),
@@ -385,7 +337,7 @@ export async function recordProcessingStep(_prev: ActionResult | null, formData:
 }
 
 export async function submitQualityCheck(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  await requireRole(["staff", "admin"]);
+  await requireRole(["admin"]);
   const on = (k: string) => formData.get(k) === "on";
   const parsed = qualityCheckSchema.safeParse({
     orderId: formData.get("orderId"),

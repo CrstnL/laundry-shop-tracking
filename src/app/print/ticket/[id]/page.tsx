@@ -9,9 +9,9 @@ import { FRAGRANCE_LABELS, RELEASE_METHOD_LABELS, type Fragrance, type PricingUn
 
 export const metadata: Metadata = { title: "Order ticket and bag labels" };
 
-/** Claim ticket for the customer plus one cut-out label per received bag. Staff and admin only. */
+/** Claim ticket for the customer plus one cut-out label per received bag. Admin only. */
 export default async function TicketPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireRole(["staff", "admin"]);
+  await requireRole(["admin"]);
   const { id } = await params;
   const [detail, shop] = await Promise.all([getOrderDetail(id), getShopSettings()]);
   if (!detail) notFound();

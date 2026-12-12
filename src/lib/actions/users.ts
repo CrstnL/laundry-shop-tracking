@@ -73,7 +73,7 @@ export async function setUserActive(_prev: ActionResult | null, formData: FormDa
 }
 
 /**
- * Create a staff (or walk-in customer) account WITHOUT any secret key:
+ * Create an administrator (or walk-in customer) account WITHOUT any secret key:
  * 1. A separate, session-less Supabase client calls the normal sign-up with
  *    the password the admin chose. The new user gets a confirmation e-mail.
  * 2. The sign-up trigger creates the profile as 'customer' (as for everyone).

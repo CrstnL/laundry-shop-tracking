@@ -83,7 +83,7 @@ export function EditServiceButton({ service }: { service: Service }) {
   );
 }
 
-export function NewAccountButton({ role, label }: { role: "customer" | "staff"; label: string }) {
+export function NewAccountButton({ role, label }: { role: "customer" | "admin"; label: string }) {
   return (
     <FormDialog
       action={createAccount}
@@ -99,20 +99,7 @@ export function NewAccountButton({ role, label }: { role: "customer" | "staff"; 
       <Field name="fullName" label="Full name" required maxLength={120} />
       <Field name="email" label="Email" type="email" required autoComplete="off" />
       <Field name="phone" label="Mobile number (optional)" type="tel" placeholder="09XX XXX XXXX" />
-      {role === "staff" ? (
-        <Field
-          as="select"
-          name="role"
-          label="Role"
-          defaultValue="staff"
-          options={[
-            { value: "staff", label: "Staff" },
-            { value: "admin", label: "Administrator" },
-          ]}
-        />
-      ) : (
-        <input type="hidden" name="role" value="customer" />
-      )}
+      <input type="hidden" name="role" value={role} />
       <Field name="password" label="Temporary password" type="password" required autoComplete="new-password" hint="At least 8 characters with letters and numbers." />
     </FormDialog>
   );

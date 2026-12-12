@@ -19,10 +19,9 @@ export default async function AdminOrdersPage({
 }) {
   const filters = readFilters(await searchParams);
   const supabase = await createClient();
-  const [{ rows, total }, { data: services }, { data: staff }] = await Promise.all([
+  const [{ rows, total }, { data: services }] = await Promise.all([
     listOrders(filters),
     supabase.from("services").select("id, name").order("name"),
-    supabase.from("profiles").select("id, full_name").eq("role", "staff").order("full_name"),
   ]);
   const params = filterParams(filters);
 
@@ -30,7 +29,7 @@ export default async function AdminOrdersPage({
     <>
       <PageHeader
         title="Orders"
-        description={`${total} order(s) match. Search by reference or customer; filter by status, payment, service, staff or date.`}
+        description={`${total} order(s) match. Search by reference or customer; filter by status, payment, service or date.`}
         actions={
           <Button asChild>
             <Link href="/admin/orders/new">
@@ -39,7 +38,7 @@ export default async function AdminOrdersPage({
           </Button>
         }
       />
-      <OrderFiltersBar basePath="/admin/orders" filters={filters} services={services ?? []} staff={staff ?? []} showCustomer />
+      <OrderFiltersBar basePath="/admin/orders" filters={filters} services={services ?? []} showCustomer />
       {rows.length ? (
         <>
           <OrdersTable rows={rows} hrefFor={(id) => `/admin/orders/${id}`} showCustomer />

@@ -20,7 +20,7 @@ export default async function CustomerServicesPage() {
     <>
       <PageHeader
         title="Laundry services"
-        description="Current rates. The final amount is based on the weight or item count confirmed by our staff."
+        description="Current rates. The final amount is based on the weight or item count confirmed by the shop."
         actions={
           <Button asChild>
             <Link href="/customer/orders/new">

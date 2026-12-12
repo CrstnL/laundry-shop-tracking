@@ -346,3 +346,29 @@ submitted → accepted → received → inspected → processing ──(steps: w
 on_hold is possible from accepted to ready and must resume to the paused stage;
 cancel is possible until processing starts.
 ```
+
+## 9. Part 3: two roles only (customer and administrator)
+
+The system now has exactly two roles. The administrator does everything the
+laundry staff role used to do (receive and weigh bags, confirm quantities,
+record processing steps, run the quality check, release orders) in the same
+order workspace at `/admin/orders/[id]`.
+
+| Area | Change |
+|---|---|
+| Database | `supabase/schema_part3.sql`: `profiles.role` accepts only `customer` and `admin`; open staff assignments closed; existing staff accounts turned into deactivated customer accounts |
+| Pages | `/staff/*` removed (404). Admin → Staff became Admin → Administrators (add admin, edit, remove admin access, deactivate) |
+| Order workspace | "Assigned staff" section and assignment form removed; admin sees all processing and quality-check controls |
+| Filters, dashboard, reports, CSV | Staff filter, staff workload and staff productivity removed |
+| Security tests | 117 checks; new checks confirm the `staff` role cannot be stored and orders cannot be assigned |
+
+Kept on purpose: the Part 1 `order_assignments` table and the staff helper
+functions stay in the database for history. With no staff role they can never
+match anyone, and the assignment trigger rejects every new row.
+
+**Speed check (local copy, production build, median of 3 loads):** every
+signed-in page answered in 70–200 ms; order actions (status change with
+confirmation) completed in about 350 ms. The live site runs its server in
+Singapore (`sin1`), the same region as the database, so each page's database
+round trips stay short. The first request after the site has been idle can be
+slower while Vercel starts the server.

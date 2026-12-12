@@ -5,7 +5,7 @@ import { manilaDayBoundary } from "@/lib/utils";
 import { isOrderStatus, isPaymentStatus, type OrderStatus, type PaymentStatus } from "@/types";
 
 /*
- * Order queries shared by the customer, staff and admin screens.
+ * Order queries shared by the customer and admin screens.
  * They always run with the signed-in user's session, so Row Level Security
  * decides which orders come back: a customer only ever gets their own.
  */
@@ -18,7 +18,6 @@ export type OrderFilters = {
   service?: string; // service id
   status?: string;
   payment?: string;
-  staff?: string; // assigned staff id (admin)
   from?: string; // YYYY-MM-DD (Philippine date)
   to?: string;
   page: number;
@@ -43,7 +42,6 @@ export function readFilters(sp: Record<string, string | string[] | undefined>): 
     service: one("service"),
     status: isOrderStatus(one("status")) || one("status") === "active" ? one("status") : undefined,
     payment: isPaymentStatus(one("payment")) ? one("payment") : undefined,
-    staff: one("staff"),
     from: date("from"),
     to: date("to"),
     page: Number.isInteger(page) && page > 0 ? page : 1,
@@ -85,14 +83,6 @@ export async function listOrders(filters: OrderFilters): Promise<{ rows: OrderLi
   }
   if (filters.service && UUID.test(filters.service)) {
     const { data } = await supabase.from("order_services").select("order_id").eq("service_id", filters.service);
-    narrow((data ?? []).map((r) => r.order_id));
-  }
-  if (filters.staff && UUID.test(filters.staff)) {
-    const { data } = await supabase
-      .from("order_assignments")
-      .select("order_id")
-      .eq("staff_id", filters.staff)
-      .eq("is_active", true);
     narrow((data ?? []).map((r) => r.order_id));
   }
 
@@ -208,18 +198,13 @@ export type OrderDetail = NonNullable<Awaited<ReturnType<typeof getOrderDetail>>
 
 /** Filters without the page number, for building pagination links. */
 export function filterParams(f: OrderFilters): Record<string, string | undefined> {
-  return { q: f.q, customer: f.customer, service: f.service, status: f.status, payment: f.payment, staff: f.staff, from: f.from, to: f.to };
+  return { q: f.q, customer: f.customer, service: f.service, status: f.status, payment: f.payment, from: f.from, to: f.to };
 }
 
-/** Staff/admin extras for an order: assignments, quality checks and intake corrections. RLS limits who sees them. */
+/** Admin extras for an order: quality checks and intake corrections. RLS limits who sees them. */
 export async function getOrderWorkData(orderId: string) {
   const supabase = await createClient();
-  const [assignments, checks, revisions] = await Promise.all([
-    supabase
-      .from("order_assignments")
-      .select("*, staff:profiles!order_assignments_staff_id_fkey(id, full_name)")
-      .eq("order_id", orderId)
-      .order("assigned_at", { ascending: false }),
+  const [checks, revisions] = await Promise.all([
     supabase
       .from("quality_checks")
       .select("*, checker:profiles!quality_checks_checked_by_fkey(full_name)")
@@ -231,7 +216,7 @@ export async function getOrderWorkData(orderId: string) {
       .eq("order_id", orderId)
       .order("changed_at", { ascending: false }),
   ]);
-  return { assignments: assignments.data ?? [], checks: checks.data ?? [], revisions: revisions.data ?? [] };
+  return { checks: checks.data ?? [], revisions: revisions.data ?? [] };
 }
 
 /** The stage an on-hold order was paused in (it must resume there). */

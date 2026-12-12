@@ -9,7 +9,7 @@ import type { ActionResult } from "@/types";
 // RLS limits every statement below to the signed-in user's own notifications.
 
 export async function markNotificationRead(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  await requireRole(["customer", "staff", "admin"]);
+  await requireRole(["customer", "admin"]);
   const supabase = await createClient();
   const { error } = await supabase
     .from("notifications")
@@ -21,14 +21,14 @@ export async function markNotificationRead(_prev: ActionResult | null, formData:
 }
 
 export async function markAllNotificationsRead(): Promise<void> {
-  await requireRole(["customer", "staff", "admin"]);
+  await requireRole(["customer", "admin"]);
   const supabase = await createClient();
   await supabase.from("notifications").update({ is_read: true }).eq("is_read", false);
   revalidatePath("/", "layout");
 }
 
 export async function deleteNotification(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  await requireRole(["customer", "staff", "admin"]);
+  await requireRole(["customer", "admin"]);
   const supabase = await createClient();
   const { error } = await supabase
     .from("notifications")

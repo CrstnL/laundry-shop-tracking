@@ -518,7 +518,7 @@ export function OrderWizard({
               </dl>
               <p className="flex gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
                 <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-                This is an estimate. The final amount is based on the weight or quantity confirmed by our staff when your
+                This is an estimate. The final amount is based on the weight or quantity confirmed by the shop when your
                 laundry is received{estimate.quoted ? ", and quoted items are priced after inspection" : ""}.
               </p>
               {state && !state.ok && <FormMessage ok={false} message={state.message} />}

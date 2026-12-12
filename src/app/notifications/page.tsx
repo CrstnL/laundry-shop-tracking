@@ -27,7 +27,6 @@ const ICONS = {
 
 const ORDER_PATH: Record<UserRole, string> = {
   customer: "/customer/orders/",
-  staff: "/staff/orders/",
   admin: "/admin/orders/",
 };
 
@@ -42,7 +41,7 @@ export default async function NotificationsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const profile = await requireRole(["customer", "staff", "admin"]);
+  const profile = await requireRole(["customer", "admin"]);
   const sp = await searchParams;
   const show = sp.show === "unread" ? "unread" : "all";
   const page = Math.max(1, Number(sp.page) || 1);

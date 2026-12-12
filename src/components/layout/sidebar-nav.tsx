@@ -6,7 +6,6 @@ import { useState } from "react";
 import {
   BarChart3,
   Bell,
-  ClipboardList,
   LayoutDashboard,
   Menu,
   Package,
@@ -37,19 +36,13 @@ const NAV: Record<UserRole, NavItem[]> = {
     { href: "/notifications", label: "Notifications", icon: Bell },
     { href: "/account", label: "Profile", icon: UserRound },
   ],
-  staff: [
-    { href: "/staff", label: "Dashboard", icon: LayoutDashboard, exact: true },
-    { href: "/staff/orders", label: "Assigned Orders", icon: ClipboardList },
-    { href: "/notifications", label: "Notifications", icon: Bell },
-    { href: "/account", label: "Profile", icon: UserRound },
-  ],
   admin: [
     { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
     { href: "/admin/orders", label: "Orders", icon: Package },
     { href: "/admin/payments", label: "Payments", icon: Wallet },
     { href: "/admin/services", label: "Services & Prices", icon: Tag },
     { href: "/admin/customers", label: "Customers", icon: Users },
-    { href: "/admin/staff", label: "Staff", icon: UserCog },
+    { href: "/admin/admins", label: "Administrators", icon: UserCog },
     { href: "/admin/reports", label: "Reports", icon: BarChart3 },
     { href: "/admin/settings", label: "Settings", icon: Settings },
     { href: "/notifications", label: "Notifications", icon: Bell },

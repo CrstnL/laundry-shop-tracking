@@ -11,7 +11,7 @@ export default function RegisterPage() {
       <CardHeader>
         <CardTitle className="text-2xl">Create your account</CardTitle>
         <CardDescription>
-          Customer accounts can place and track orders. Staff accounts are created by the shop.
+          Customer accounts can place and track orders. Administrator accounts are created by the shop.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
