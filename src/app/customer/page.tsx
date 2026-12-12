@@ -8,7 +8,7 @@ import { StatCard } from "@/components/layout/stat-card";
 import { OrdersTable } from "@/components/orders/orders-table";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getCurrentProfile } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { listOrders } from "@/lib/data/orders";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateTime } from "@/lib/utils";
@@ -21,7 +21,8 @@ export default async function CustomerDashboard({
 }: {
   searchParams: Promise<{ message?: string }>;
 }) {
-  const profile = (await getCurrentProfile())!; // the layout already guaranteed a customer
+  // Layouts and pages render in parallel, so check here too instead of assuming the layout ran first.
+  const profile = await requireRole(["customer"]);
   const supabase = await createClient();
   const { message } = await searchParams;
 

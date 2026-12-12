@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/layout/page-header";
-import { getCurrentProfile } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { ROLE_LABELS } from "@/lib/roles";
 import { formatDateTime } from "@/lib/utils";
 import { ProfileForm } from "./profile-form";
@@ -11,7 +11,8 @@ import { PasswordForm } from "./password-form";
 export const metadata: Metadata = { title: "My profile" };
 
 export default async function AccountPage() {
-  const profile = (await getCurrentProfile())!;
+  // Layouts and pages render in parallel, so check here too instead of assuming the layout ran first.
+  const profile = await requireRole(["customer", "admin"]);
 
   return (
     <>
